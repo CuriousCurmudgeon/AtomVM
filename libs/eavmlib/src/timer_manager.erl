@@ -25,10 +25,13 @@
 
 -export([start/0, start_timer/3, cancel_timer/1, read_timer/1, get_timer_refs/0, send_after/3]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2]).
--export([run_timer/4]).
 
+%% One queue of timers, sorted by deadline (ties in the order they were set),
+%% and one timeout for the earliest: timers fire in deadline order, and a
+%% timer costs a list entry, not a process.
 -record(state, {
-    timers = [] :: [{reference() | {canceled, gen_server:from()}, pid(), Deadline :: integer()}]
+    timers = [] :: [{Deadline :: integer(), Seq :: non_neg_integer(), reference(), Dest :: pid() | atom(), Msg :: term()}],
+    seq = 0 :: non_neg_integer()
 }).
 
 -define(SERVER_NAME, ?MODULE).
@@ -57,7 +60,7 @@ maybe_start() ->
     TimerRef :: reference().
 start_timer(Time, Dest, Msg) ->
     maybe_start(),
-    gen_server:call(?SERVER_NAME, {start_timer, Time, Dest, Msg}).
+    gen_server:call(?SERVER_NAME, {start_timer, deadline(Time), Dest, Msg}).
 
 %%-----------------------------------------------------------------------------
 %% @param   TimerRef a timer reference returned from {@link start_timer/3}.
@@ -100,11 +103,10 @@ get_timer_refs() ->
 -spec send_after(non_neg_integer(), pid() | atom(), term()) -> reference().
 send_after(Time, Dest, Msg) ->
     maybe_start(),
-    gen_server:call(?SERVER_NAME, {send_after, Time, Dest, Msg}).
+    gen_server:call(?SERVER_NAME, {send_after, deadline(Time), Dest, Msg}).
 
 %%
 %% ?GEN_SERVER callbacks
-%%
 
 %% @hidden
 init([]) ->
@@ -112,60 +114,35 @@ init([]) ->
 
 %% @hidden
 handle_call(get_timer_refs, _From, #state{timers = Timers} = State) ->
-    {reply, [TimerRef || {TimerRef, _Pid, _Deadline} <- Timers], State};
-handle_call({cancel, TimerRef}, From, #state{timers = Timers} = State) ->
-    case lists:keyfind(TimerRef, 1, Timers) of
+    reply([TimerRef || {_Deadline, _Seq, TimerRef, _Dest, _Msg} <- Timers], State);
+handle_call({cancel, TimerRef}, _From, #state{timers = Timers} = State) ->
+    case lists:keyfind(TimerRef, 3, Timers) of
         false ->
-            {reply, false, State};
-        {TimerRef, Pid, Deadline} ->
-            _MonitorRef = erlang:monitor(process, Pid),
-            Pid ! {cancel, From},
-            NewTimers = lists:keyreplace(Pid, 2, Timers, {{canceled, From}, Pid, Deadline}),
-            {noreply, State#state{timers = NewTimers}}
+            reply(false, State);
+        {Deadline, _Seq, TimerRef, _Dest, _Msg} ->
+            reply(remaining(Deadline), State#state{timers = lists:keydelete(TimerRef, 3, Timers)})
     end;
 handle_call({read, TimerRef}, _From, #state{timers = Timers} = State) ->
-    case lists:keyfind(TimerRef, 1, Timers) of
-        false ->
-            {reply, false, State};
-        {TimerRef, _Pid, Deadline} ->
-            {reply, erlang:max(0, Deadline - erlang:monotonic_time(millisecond)), State}
+    case lists:keyfind(TimerRef, 3, Timers) of
+        false -> reply(false, State);
+        {Deadline, _Seq, TimerRef, _Dest, _Msg} -> reply(remaining(Deadline), State)
     end;
-handle_call({start_timer, Time, Dest, Msg}, _From, State) ->
+handle_call({start_timer, Deadline, Dest, Msg}, _From, State) ->
     TimerRef = erlang:make_ref(),
-    {reply, TimerRef, do_start_timer(TimerRef, Time, Dest, {timeout, TimerRef, Msg}, State)};
-handle_call({send_after, Time, Dest, Msg}, _From, State) ->
+    reply(TimerRef, add(Deadline, TimerRef, Dest, {timeout, TimerRef, Msg}, State));
+handle_call({send_after, Deadline, Dest, Msg}, _From, State) ->
     TimerRef = erlang:make_ref(),
-    {reply, TimerRef, do_start_timer(TimerRef, Time, Dest, Msg, State)}.
+    reply(TimerRef, add(Deadline, TimerRef, Dest, Msg, State)).
 
 %% @hidden
 handle_cast(_Request, State) ->
-    {noreply, State}.
+    noreply(State).
 
 %% @hidden
-handle_info({fired, Pid}, #state{timers = Timers} = State) ->
-    NewTimers =
-        case lists:keyfind(Pid, 2, Timers) of
-            {{canceled, From}, Pid, _Deadline} ->
-                gen_server:reply(From, false),
-                lists:keydelete(Pid, 2, Timers);
-            {_TimerRef, Pid, _Deadline} ->
-                lists:keydelete(Pid, 2, Timers);
-            false ->
-                Timers
-        end,
-    {noreply, State#state{timers = NewTimers}};
-handle_info({canceled, Pid}, #state{timers = Timers} = State) ->
-    NewTimers = lists:keydelete(Pid, 2, Timers),
-    {noreply, State#state{timers = NewTimers}};
-handle_info({'DOWN', _MonitorRef, process, Pid, _Reason}, #state{timers = Timers} = State) ->
-    case lists:keyfind(Pid, 2, Timers) of
-        false ->
-            {noreply, State};
-        {{canceled, From}, Pid, _Deadline} ->
-            gen_server:reply(From, false),
-            NewTimers = lists:keydelete(Pid, 2, Timers),
-            {noreply, State#state{timers = NewTimers}}
-    end.
+handle_info(timeout, State) ->
+    noreply(fire(erlang:monotonic_time(millisecond), State));
+handle_info(_Info, State) ->
+    noreply(State).
 
 %% @hidden
 terminate(_Reason, _State) ->
@@ -175,19 +152,43 @@ terminate(_Reason, _State) ->
 %% internal functions
 
 %% @private
-do_start_timer(TimerRef, Time, Dest, Message, #state{timers = Timers} = State) ->
-    Deadline = erlang:monotonic_time(millisecond) + Time,
-    Pid = spawn(?MODULE, run_timer, [self(), Time, Dest, Message]),
-    State#state{timers = [{TimerRef, Pid, Deadline} | Timers]}.
+%% The deadline is taken when the timer is set, in the caller.
+deadline(Time) ->
+    erlang:monotonic_time(millisecond) + Time.
 
 %% @private
-run_timer(MgrPid, Time, Dest, Message) ->
-    Start = erlang:monotonic_time(millisecond),
-    receive
-        {cancel, From} ->
-            MgrPid ! {canceled, self()},
-            gen_server:reply(From, Time - (erlang:monotonic_time(millisecond) - Start))
-    after Time ->
-        MgrPid ! {fired, self()},
-        Dest ! Message
-    end.
+remaining(Deadline) ->
+    erlang:max(0, Deadline - erlang:monotonic_time(millisecond)).
+
+%% @private
+add(Deadline, TimerRef, Dest, Msg, #state{timers = Timers, seq = Seq} = State) ->
+    State#state{timers = insert({Deadline, Seq, TimerRef, Dest, Msg}, Timers), seq = Seq + 1}.
+
+%% @private
+insert(Timer, []) ->
+    [Timer];
+insert(Timer, [Next | _] = Timers) when Timer < Next ->
+    [Timer | Timers];
+insert(Timer, [Next | Rest]) ->
+    [Next | insert(Timer, Rest)].
+
+%% @private
+fire(Now, #state{timers = [{Deadline, _Seq, _Ref, Dest, Msg} | Rest]} = State) when Deadline =< Now ->
+    Dest ! Msg,
+    fire(Now, State#state{timers = Rest});
+fire(_Now, State) ->
+    State.
+
+%% @private
+reply(Reply, State) ->
+    {reply, Reply, State, next_timeout(State)}.
+
+%% @private
+noreply(State) ->
+    {noreply, State, next_timeout(State)}.
+
+%% @private
+next_timeout(#state{timers = []}) ->
+    infinity;
+next_timeout(#state{timers = [{Deadline, _Seq, _Ref, _Dest, _Msg} | _]}) ->
+    remaining(Deadline).
