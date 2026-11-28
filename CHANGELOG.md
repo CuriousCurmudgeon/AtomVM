@@ -24,6 +24,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Enum.with_index/1,2`, `Enum.zip/1,2`, `Enum.zip_with/2,3`, `Enum.unzip/1`, `Enum.uniq/1`,
   `Enum.uniq_by/2`, `Enum.dedup/1`, `Enum.dedup_by/2`, `Enum.group_by/2,3`, `Enum.frequencies/1` and
   `Enum.frequencies_by/2` to exavmlib, along with `Enum.EmptyError` and `Enum.OutOfBoundsError`
+- Added `String` module to exavmlib, working on codepoints rather than graphemes and converting
+  case of ASCII characters only: `String.length/1`, `String.codepoints/1`, `String.graphemes/1`,
+  `String.next_codepoint/1`, `String.valid?/1,2`, `String.printable?/1,2`, `String.upcase/1,2`,
+  `String.downcase/1,2`, `String.capitalize/1,2`, `String.trim/1,2`, `String.trim_leading/1,2`,
+  `String.trim_trailing/1,2`, `String.pad_leading/2,3`, `String.pad_trailing/2,3`,
+  `String.starts_with?/2`, `String.ends_with?/2`, `String.contains?/2`, `String.split/1,2,3`,
+  `String.split_at/2`, `String.replace/3,4`, `String.slice/2,3`, `String.at/2`, `String.first/1`,
+  `String.last/1`, `String.reverse/1`, `String.duplicate/2`, `String.to_integer/1,2`,
+  `String.to_float/1`, `String.to_atom/1`, `String.to_existing_atom/1` and `String.to_charlist/1`
 
 ### Fixed
 - Fixed exavmlib `Enumerable` implementation for `Range` ignoring the range step

@@ -55,6 +55,7 @@ set(ELIXIR_MODULES
     Supervisor.Default
     Supervisor.Spec
     Kernel
+    String
     Process
     Protocol
     Protocol.UndefinedError
