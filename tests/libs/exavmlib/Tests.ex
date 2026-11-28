@@ -31,6 +31,7 @@ defmodule Tests do
     :ok = Some.Submodule.start()
     :ok = test_funs()
     :ok = test_enum()
+    :ok = test_process()
     :ok = test_exception()
     :ok = test_map_field()
     :ok = test_chars_protocol()
@@ -206,6 +207,70 @@ defmodule Tests do
     [~c"-", ~c"12345", ~c"67890", ~c"ciao", ~c"12345", ~c"abcde", ~c"fghij", ~c"kl", ~c"12"] =
       Enum.chunk_while(lines_list, {initial_col, []}, chunk_fun, after_fun)
   end
+
+  defp test_process() do
+    # process dictionary
+    nil = Process.get(:exavmlib_test_key)
+    :default = Process.get(:exavmlib_test_key, :default)
+    nil = Process.put(:exavmlib_test_key, 1)
+    1 = Process.put(:exavmlib_test_key, 2)
+    2 = Process.get(:exavmlib_test_key)
+    true = {:exavmlib_test_key, 2} in Process.get()
+    true = :exavmlib_test_key in Process.get_keys()
+    [:exavmlib_test_key] = Process.get_keys(2)
+    2 = Process.delete(:exavmlib_test_key)
+    nil = Process.delete(:exavmlib_test_key)
+    false = :exavmlib_test_key in Process.get_keys()
+
+    # send/3
+    :ok = Process.send(self(), :hello, [])
+    :ok = Process.send(self(), :world, [:noconnect])
+    :ok = receive(do: (:hello -> :ok), after: (1000 -> :timeout))
+    :ok = receive(do: (:world -> :ok), after: (1000 -> :timeout))
+
+    # monitor/demonitor, alive?, exit
+    pid = Process.spawn(fn -> receive(do: (:stop -> :ok)) end, [])
+    true = Process.alive?(pid)
+    true = pid in Process.list()
+    ref = Process.monitor(pid)
+    send(pid, :stop)
+    :ok = receive(do: ({:DOWN, ^ref, :process, ^pid, :normal} -> :ok), after: (1000 -> :timeout))
+    false = Process.alive?(pid)
+
+    pid = Process.spawn(fn -> receive(do: (:stop -> :ok)) end, [])
+    ref = Process.monitor(pid)
+    true = Process.demonitor(ref)
+    true = Process.exit(pid, :kill)
+    :ok = receive(do: ({:DOWN, ^ref, _, _, _} -> :unexpected), after: (100 -> :ok))
+
+    {pid, ref} = Process.spawn(fn -> receive(do: (:stop -> :ok)) end, [:monitor])
+    true = Process.exit(pid, :bye)
+    :ok = receive(do: ({:DOWN, ^ref, :process, ^pid, :bye} -> :ok), after: (1000 -> :timeout))
+
+    ref = Process.monitor(pid)
+    true = Process.demonitor(ref, [:flush])
+    :ok = receive(do: ({:DOWN, ^ref, _, _, _} -> :unexpected), after: (100 -> :ok))
+
+    # link/unlink and trap_exit
+    false = Process.flag(:trap_exit, true)
+    pid = Process.spawn(Tests, :wait_for_stop, [], [:link])
+    true = Process.exit(pid, :oops)
+    :ok = receive(do: ({:EXIT, ^pid, :oops} -> :ok), after: (1000 -> :timeout))
+
+    pid = Process.spawn(fn -> receive(do: (:stop -> :ok)) end, [])
+    true = Process.link(pid)
+    {:links, links} = Process.info(self(), :links)
+    true = pid in links
+    true = Process.unlink(pid)
+    {:links, links} = Process.info(self(), :links)
+    false = pid in links
+    send(pid, :stop)
+    true = Process.flag(:trap_exit, false)
+
+    :ok
+  end
+
+  def wait_for_stop(), do: receive(do: (:stop -> :ok))
 
   defp test_exception() do
     ex1 =
