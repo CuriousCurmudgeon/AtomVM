@@ -161,6 +161,17 @@ defmodule Process do
   defdelegate cancel_timer(timer_ref), to: :erlang
 
   @doc """
+  Reads a timer created by `send_after/3`.
+
+  Returns the time in milliseconds left until the timer expires, or `false`
+  if the timer was not found.
+
+  Inlined by the compiler.
+  """
+  @spec read_timer(reference) :: non_neg_integer | false
+  defdelegate read_timer(timer_ref), to: :erlang
+
+  @doc """
   Sends a message to the given `dest`, ignoring `options`.
 
   AtomVM has no distribution back-pressure, so `:noconnect` and `:nosuspend`

@@ -535,6 +535,24 @@ defmodule Tests do
     send(pid, :stop)
     true = Process.flag(:trap_exit, false)
 
+    # timers
+    process_mod = as_term(Process)
+    ref = Process.send_after(self(), :timer_fired, 10)
+    :ok = receive(do: (:timer_fired -> :ok), after: (1000 -> :timeout))
+    false = Process.read_timer(ref)
+    false = Process.cancel_timer(ref)
+
+    ref = Process.send_after(self(), :timer_canceled, 60_000)
+    remaining = Process.read_timer(ref)
+    true = is_integer(remaining) and remaining > 0 and remaining <= 60_000
+    remaining = process_mod.read_timer(ref)
+    true = is_integer(remaining) and remaining > 0
+    remaining = Process.cancel_timer(ref)
+    true = is_integer(remaining) and remaining > 0
+    false = Process.read_timer(ref)
+    false = process_mod.cancel_timer(ref)
+    :ok = receive(do: (:timer_canceled -> :unexpected), after: (100 -> :ok))
+
     :ok
   end
 

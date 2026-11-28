@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `Integer.parse/1,2`, `Integer.digits/1,2`, `Integer.undigits/1,2`, `Keyword.new/0,1,2`,
   `Keyword.keys/1`, `Keyword.values/1`, `Keyword.to_list/1`, `Keyword.drop/2`, `Keyword.update/4` and
   `Keyword.update!/3` to exavmlib
+- Added `Process.read_timer/1` to exavmlib
 
 ### Fixed
 - Fixed exavmlib `Enumerable` implementation for `Range` ignoring the range step
