@@ -25,19 +25,19 @@ void timer_list_next(struct TimerList *tw, uint64_t now, timer_list_callback_t c
     if (tw->timers == 0 || now < tw->next_timer) {
         return;
     }
-    struct ListHead *item;
-    struct ListHead *tmp;
-    uint64_t next_timer = 0;
-    MUTABLE_LIST_FOR_EACH (item, tmp, &tw->head) {
-        struct TimerListItem *ti = GET_LIST_ENTRY(item, struct TimerListItem, head);
-        if (ti->expiry_time <= now) {
-            tw->timers--;
-            list_remove(item);
-            list_init(item);
-            cb(ti);
-        } else if (next_timer == 0 || ti->expiry_time < next_timer) {
-            next_timer = ti->expiry_time;
+    // The list is sorted (timer_list_insert): fire from the front, in
+    // expiry order, until a timer that has not expired. A callback may set
+    // new timers.
+    while (!list_is_empty(&tw->head)) {
+        struct TimerListItem *ti = GET_LIST_ENTRY(tw->head.next, struct TimerListItem, head);
+        if (ti->expiry_time > now) {
+            tw->next_timer = ti->expiry_time;
+            return;
         }
+        tw->timers--;
+        list_remove(&ti->head);
+        list_init(&ti->head);
+        cb(ti);
     }
-    tw->next_timer = next_timer;
+    tw->next_timer = 0;
 }

@@ -63,7 +63,22 @@ static inline void timer_list_insert(struct TimerList *tw, struct TimerListItem 
 
     tw->timers++;
 
-    list_append(&tw->head, &item->head);
+    // Keep the list sorted by expiry time, timers expiring together in the
+    // order they were set, so they fire in that order. Searched from the
+    // end, as new timers tend to expire last.
+    struct ListHead *pos = tw->head.prev;
+    while (pos != &tw->head) {
+        struct TimerListItem *ti = GET_LIST_ENTRY(pos, struct TimerListItem, head);
+        if (ti->expiry_time <= expiry_time) {
+            break;
+        }
+        pos = pos->prev;
+    }
+    // Insert after pos.
+    item->head.prev = pos;
+    item->head.next = pos->next;
+    pos->next->prev = &item->head;
+    pos->next = &item->head;
 }
 
 static inline void timer_list_remove(struct TimerList *tw, struct TimerListItem *item)
