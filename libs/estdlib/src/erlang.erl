@@ -61,6 +61,8 @@
     nif_error/1,
     get/0,
     get/1,
+    get_keys/0,
+    get_keys/1,
     put/2,
     erase/0,
     erase/1,
@@ -122,6 +124,7 @@
     unlink/1,
     make_ref/0,
     send/2,
+    send/3,
     '!'/2,
     monitor/2,
     monitor/3,
@@ -903,6 +906,25 @@ get(_Key) ->
     erlang:nif_error(undefined).
 
 %%-----------------------------------------------------------------------------
+%% @returns all keys in the process dictionary
+%% @doc     Return all keys present in the process dictionary
+%% @end
+%%-----------------------------------------------------------------------------
+-spec get_keys() -> [any()].
+get_keys() ->
+    [Key || {Key, _Value} <- erlang:get()].
+
+%%-----------------------------------------------------------------------------
+%% @param   Value   value to look for in the process dictionary
+%% @returns keys associated with `Value' in the process dictionary
+%% @doc     Return all keys of the process dictionary whose value is `Value'
+%% @end
+%%-----------------------------------------------------------------------------
+-spec get_keys(Value :: any()) -> [any()].
+get_keys(Value) ->
+    [Key || {Key, V} <- erlang:get(), V =:= Value].
+
+%%-----------------------------------------------------------------------------
 %% @param   Key     key to add to the process dictionary
 %% @param   Value   value to store in the process dictionary
 %% @returns the previous value associated with this key or undefined
@@ -1644,6 +1666,22 @@ make_ref() ->
 -spec send(Target :: send_destination(), Message :: Message) -> Message.
 send(_Target, _Message) ->
     erlang:nif_error(undefined).
+
+%%-----------------------------------------------------------------------------
+%% @param   Target  process, registered name or alias to send the message to
+%% @param   Message message to send
+%% @param   Options send options
+%% @returns `ok'
+%% @doc     Send a message to a given process. `noconnect' and `nosuspend'
+%%          options are accepted but have no effect, as sending never
+%%          suspends the caller and there is no auto-connection.
+%% @end
+%%-----------------------------------------------------------------------------
+-spec send(Target :: send_destination(), Message :: term(), Options :: [nosuspend | noconnect]) ->
+    ok.
+send(Target, Message, Options) when erlang:is_list(Options) ->
+    erlang:send(Target, Message),
+    ok.
 
 %%-----------------------------------------------------------------------------
 %% @param   Target  process, registered name or alias to send the message to
