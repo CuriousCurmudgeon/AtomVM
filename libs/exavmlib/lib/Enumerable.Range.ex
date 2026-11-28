@@ -20,61 +20,47 @@
 #
 
 defimpl Enumerable, for: Range do
-  def reduce(first..last, acc, fun) do
-    reduce(first, last, acc, fun, _up? = last >= first)
+  def reduce(%Range{first: first, last: last, step: step}, acc, fun) do
+    reduce(first, last, acc, fun, step)
   end
 
-  defp reduce(_first, _last, {:halt, acc}, _fun, _up?) do
+  defp reduce(_first, _last, {:halt, acc}, _fun, _step) do
     {:halted, acc}
   end
 
-  defp reduce(first, last, {:suspend, acc}, fun, up?) do
-    {:suspended, acc, &reduce(first, last, &1, fun, up?)}
+  defp reduce(first, last, {:suspend, acc}, fun, step) do
+    {:suspended, acc, &reduce(first, last, &1, fun, step)}
   end
 
-  defp reduce(first, last, {:cont, acc}, fun, _up? = true) when first <= last do
-    reduce(first + 1, last, fun.(first, acc), fun, _up? = true)
+  defp reduce(first, last, {:cont, acc}, fun, step)
+       when (step > 0 and first <= last) or (step < 0 and first >= last) do
+    reduce(first + step, last, fun.(first, acc), fun, step)
   end
 
-  defp reduce(first, last, {:cont, acc}, fun, _up? = false) when first >= last do
-    reduce(first - 1, last, fun.(first, acc), fun, _up? = false)
-  end
-
-  defp reduce(_, _, {:cont, acc}, _fun, _up) do
+  defp reduce(_, _, {:cont, acc}, _fun, _step) do
     {:done, acc}
   end
 
-  def member?(first..last, value) when is_integer(value) do
-    if first <= last do
-      {:ok, first <= value and value <= last}
+  def member?(%Range{first: first, last: last, step: step}, value) when is_integer(value) do
+    if step > 0 do
+      {:ok, first <= value and value <= last and rem(value - first, step) == 0}
     else
-      {:ok, last <= value and value <= first}
+      {:ok, last <= value and value <= first and rem(value - first, step) == 0}
     end
   end
 
-  def member?(_.._, _value) do
+  def member?(%Range{}, _value) do
     {:ok, false}
   end
 
-  def count(first..last) do
-    if first <= last do
-      {:ok, last - first + 1}
-    else
-      {:ok, first - last + 1}
-    end
+  def count(range) do
+    {:ok, Range.size(range)}
   end
 
-  def slice(first..last) do
-    if first <= last do
-      {:ok, last - first + 1, &slice_asc(first + &1, &2)}
-    else
-      {:ok, first - last + 1, &slice_desc(first - &1, &2)}
-    end
+  def slice(%Range{first: first, step: step} = range) do
+    {:ok, Range.size(range), &slice(first + &1 * step, step, &2)}
   end
 
-  defp slice_asc(current, 1), do: [current]
-  defp slice_asc(current, remaining), do: [current | slice_asc(current + 1, remaining - 1)]
-
-  defp slice_desc(current, 1), do: [current]
-  defp slice_desc(current, remaining), do: [current | slice_desc(current - 1, remaining - 1)]
+  defp slice(_current, _step, 0), do: []
+  defp slice(current, step, remaining), do: [current | slice(current + step, step, remaining - 1)]
 end

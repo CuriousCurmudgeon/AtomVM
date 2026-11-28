@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Map.update/4`, `Map.update!/3`, `Map.replace_lazy/3`, `Map.pop/2,3`, `Map.pop!/2`, `Map.take/2`,
   `Map.drop/2`, `Map.split/2`, `Map.split_with/2`, `Map.filter/2` and `Map.reject/2` to exavmlib
 
+### Fixed
+- Fixed exavmlib `Enumerable` implementation for `Range` ignoring the range step
+
 ## [0.7.0-beta.0] - 2026-09-28
 
 ### Added

@@ -143,6 +143,27 @@ defmodule Tests do
     [-1] = Enum.reject(-1..10, fn n -> n >= 0 end)
     :ok = Enum.each(-5..5, fn n -> true = is_integer(n) end)
 
+    # range with step
+    5 = Enum.count(1..10//2)
+    0 = Enum.count(1..0//1)
+    4 = Enum.count(10..1//-3)
+    [1, 3, 5, 7, 9] = Enum.map(1..10//2, fn x -> x end)
+    [10, 7, 4, 1] = Enum.map(10..1//-3, fn x -> x end)
+    [] = Enum.map(1..0//1, fn x -> x end)
+    [3, 2, 1] = Enum.map(3..1//-1, fn x -> x end)
+    25 = Enum.reduce(1..10//2, 0, fn x, acc -> x + acc end)
+    true = Enum.member?(1..10//2, 5)
+    false = Enum.member?(1..10//2, 4)
+    true = Enum.member?(10..1//-3, 4)
+    false = Enum.member?(10..1//-3, 5)
+    false = Enum.member?(1..0//1, 1)
+    [5, 7] = Enum.slice(1..10//2, 2, 2)
+    [7, 4] = Enum.slice(10..1//-3, 1, 2)
+    [] = Enum.slice(1..0//1, 0, 2)
+    7 = Enum.at(1..10//2, 3)
+    nil = Enum.at(1..10//2, 5)
+    7 = Enum.find(1..10//2, fn x -> x > 6 end)
+
     # into
     %{a: 1, b: 2} = Enum.into([a: 1, b: 2], %{})
     %{a: 2} = Enum.into([a: 1, a: 2], %{})
