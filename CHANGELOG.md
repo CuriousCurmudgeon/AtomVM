@@ -4,6 +4,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Added `erlang:send/3` and `erlang:get_keys/0,1`
+- Added `maps:intersect/2` and `maps:intersect_with/3`
+- Added `erlang:read_timer/1`
+- Added `Process.monitor/1`, `Process.demonitor/1,2`, `Process.exit/2`, `Process.send/3`,
+  `Process.get/0,1,2`, `Process.get_keys/0,1`, `Process.put/2` and `Process.delete/1` to exavmlib
+- Added `Map.new/0,2`, `Map.from_keys/2`, `Map.keys/1`, `Map.values/1`, `Map.to_list/1`,
+  `Map.merge/3`, `Map.intersect/2,3`, `Map.put_new/3`, `Map.put_new_lazy/3`, `Map.get_lazy/3`,
+  `Map.update/4`, `Map.update!/3`, `Map.replace_lazy/3`, `Map.pop/2,3`, `Map.pop!/2`, `Map.take/2`,
+  `Map.drop/2`, `Map.split/2`, `Map.split_with/2`, `Map.filter/2` and `Map.reject/2` to exavmlib
+- Added `Enum.reduce/2`, `Enum.reduce_while/3`, `Enum.map_reduce/3`, `Enum.scan/2,3`, `Enum.sum/1`,
+  `Enum.sum_by/2`, `Enum.product/1`, `Enum.product_by/2`, `Enum.count/2`, `Enum.empty?/1`,
+  `Enum.max/1,2,3`, `Enum.min/1,2,3`, `Enum.max_by/2,3,4`, `Enum.min_by/2,3,4`, `Enum.min_max/1,2,3`,
+  `Enum.sort/1,2`, `Enum.sort_by/2,3`, `Enum.take/2`, `Enum.drop/2`, `Enum.take_while/2`,
+  `Enum.drop_while/2`, `Enum.split/2`, `Enum.split_while/2`, `Enum.fetch/2`, `Enum.fetch!/2`,
+  `Enum.chunk_every/2,3,4`, `Enum.concat/1,2`, `Enum.reverse/2`, `Enum.intersperse/2`,
+  `Enum.with_index/1,2`, `Enum.zip/1,2`, `Enum.zip_with/2,3`, `Enum.unzip/1`, `Enum.uniq/1`,
+  `Enum.uniq_by/2`, `Enum.dedup/1`, `Enum.dedup_by/2`, `Enum.group_by/2,3`, `Enum.frequencies/1` and
+  `Enum.frequencies_by/2` to exavmlib, along with `Enum.EmptyError` and `Enum.OutOfBoundsError`
+- Added `String` module to exavmlib, working on codepoints rather than graphemes and converting
+  case of ASCII characters only: `String.length/1`, `String.codepoints/1`, `String.graphemes/1`,
+  `String.next_codepoint/1`, `String.valid?/1,2`, `String.printable?/1,2`, `String.upcase/1,2`,
+  `String.downcase/1,2`, `String.capitalize/1,2`, `String.trim/1,2`, `String.trim_leading/1,2`,
+  `String.trim_trailing/1,2`, `String.pad_leading/2,3`, `String.pad_trailing/2,3`,
+  `String.starts_with?/2`, `String.ends_with?/2`, `String.contains?/2`, `String.split/1,2,3`,
+  `String.split_at/2`, `String.replace/3,4`, `String.slice/2,3`, `String.at/2`, `String.first/1`,
+  `String.last/1`, `String.reverse/1`, `String.duplicate/2`, `String.to_integer/1,2`,
+  `String.to_float/1`, `String.to_atom/1`, `String.to_existing_atom/1` and `String.to_charlist/1`
+- Added `Integer.parse/1,2`, `Integer.digits/1,2`, `Integer.undigits/1,2`, `Keyword.new/0,1,2`,
+  `Keyword.keys/1`, `Keyword.values/1`, `Keyword.to_list/1`, `Keyword.drop/2`, `Keyword.update/4` and
+  `Keyword.update!/3` to exavmlib
+- Added `Process.read_timer/1` to exavmlib
+
+### Fixed
+- Fixed exavmlib `Enumerable` implementation for `Range` ignoring the range step
+- Fixed `erlang:cancel_timer/1` not canceling timers started with `erlang:send_after/3`
+
 ## [0.7.0-beta.0] - 2026-09-28
 
 ### Added

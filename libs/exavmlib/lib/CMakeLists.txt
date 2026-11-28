@@ -35,6 +35,8 @@ set(ELIXIR_MODULES
     LEDC
     Access
     Enum
+    Enum.EmptyError
+    Enum.OutOfBoundsError
     Enumerable
     Enumerable.List
     Enumerable.Map
@@ -53,6 +55,7 @@ set(ELIXIR_MODULES
     Supervisor.Default
     Supervisor.Spec
     Kernel
+    String
     Process
     Protocol
     Protocol.UndefinedError

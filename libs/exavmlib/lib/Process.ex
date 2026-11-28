@@ -160,6 +160,122 @@ defmodule Process do
   @spec cancel_timer(reference) :: non_neg_integer | false | :ok
   defdelegate cancel_timer(timer_ref), to: :erlang
 
+  @doc """
+  Reads a timer created by `send_after/3`.
+
+  Returns the time in milliseconds left until the timer expires, or `false`
+  if the timer was not found.
+
+  Inlined by the compiler.
+  """
+  @spec read_timer(reference) :: non_neg_integer | false
+  defdelegate read_timer(timer_ref), to: :erlang
+
+  @doc """
+  Sends a message to the given `dest`, ignoring `options`.
+
+  AtomVM has no distribution back-pressure, so `:noconnect` and `:nosuspend`
+  are accepted but have no effect, and the result is always `:ok`.
+
+  Inlined by the compiler.
+  """
+  @spec send(dest, msg, [option]) :: :ok
+        when dest: dest(),
+             msg: any,
+             option: :noconnect | :nosuspend
+  defdelegate send(dest, msg, options), to: :erlang
+
+  @doc """
+  Sends an exit signal with the given `reason` to `pid`.
+
+  See `:erlang.exit/2` for more information.
+
+  Inlined by the compiler.
+  """
+  @spec exit(pid | port, term) :: true
+  defdelegate exit(pid, reason), to: :erlang
+
+  @doc """
+  Starts monitoring the given `item` from the calling process.
+
+  Once the monitored process dies, a message is delivered to the monitoring
+  process in the shape of `{:DOWN, ref, :process, object, reason}`.
+
+  See `:erlang.monitor/2` for more information.
+  """
+  @spec monitor(pid | {name, node} | name) :: reference when name: atom
+  def monitor(item) do
+    :erlang.monitor(:process, item)
+  end
+
+  @doc """
+  Demonitors the monitor identified by the given `reference`.
+
+  See `:erlang.demonitor/2` for more information.
+
+  Inlined by the compiler.
+  """
+  @spec demonitor(reference, options :: [:flush | :info]) :: boolean
+  defdelegate demonitor(monitor_ref, options \\ []), to: :erlang
+
+  @doc """
+  Returns the value for the given `key` in the process dictionary,
+  or `default` if `key` is not set.
+  """
+  @spec get(term, default :: term) :: term
+  def get(key, default \\ nil) do
+    case :erlang.get(key) do
+      :undefined -> default
+      value -> value
+    end
+  end
+
+  @doc """
+  Returns all key-value pairs in the process dictionary.
+
+  Inlined by the compiler.
+  """
+  @spec get() :: [{term, term}]
+  defdelegate get(), to: :erlang
+
+  @doc """
+  Returns all keys in the process dictionary.
+
+  Inlined by the compiler.
+  """
+  @spec get_keys() :: [term]
+  defdelegate get_keys(), to: :erlang
+
+  @doc """
+  Returns all keys in the process dictionary that have the given `value`.
+
+  Inlined by the compiler.
+  """
+  @spec get_keys(term) :: [term]
+  defdelegate get_keys(value), to: :erlang
+
+  @doc """
+  Stores the given `key`-`value` pair in the process dictionary.
+
+  The return value of this function is the value that was previously stored
+  under `key`, or `nil` in case no value was stored under it.
+  """
+  @spec put(term, term) :: term | nil
+  def put(key, value) do
+    nillify(:erlang.put(key, value))
+  end
+
+  @doc """
+  Deletes the given `key` from the process dictionary.
+
+  Returns the value that was under `key` in the process dictionary,
+  or `nil` if `key` was not stored in the process dictionary.
+  """
+  @spec delete(term) :: term | nil
+  def delete(key) do
+    nillify(:erlang.erase(key))
+  end
+
   @type spawn_opt ::
           :link
           | :monitor

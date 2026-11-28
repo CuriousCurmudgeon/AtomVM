@@ -23,12 +23,12 @@
 %%-----------------------------------------------------------------------------
 -module(timer_manager).
 
--export([start/0, start_timer/3, cancel_timer/1, get_timer_refs/0, send_after/3]).
+-export([start/0, start_timer/3, cancel_timer/1, read_timer/1, get_timer_refs/0, send_after/3]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2]).
--export([run_timer/5, send_after_timer/3]).
+-export([run_timer/4]).
 
 -record(state, {
-    timers = [] :: [{reference(), pid()}]
+    timers = [] :: [{reference() | {canceled, gen_server:from()}, pid(), Deadline :: integer()}]
 }).
 
 -define(SERVER_NAME, ?MODULE).
@@ -57,7 +57,7 @@ maybe_start() ->
     TimerRef :: reference().
 start_timer(Time, Dest, Msg) ->
     maybe_start(),
-    gen_server:call(?SERVER_NAME, {Time, Dest, Msg}).
+    gen_server:call(?SERVER_NAME, {start_timer, Time, Dest, Msg}).
 
 %%-----------------------------------------------------------------------------
 %% @param   TimerRef a timer reference returned from {@link start_timer/3}.
@@ -70,6 +70,19 @@ start_timer(Time, Dest, Msg) ->
 cancel_timer(TimerRef) ->
     maybe_start(),
     gen_server:call(?SERVER_NAME, {cancel, TimerRef}).
+
+%%-----------------------------------------------------------------------------
+%% @param   TimerRef a timer reference returned from {@link start_timer/3} or
+%%          {@link send_after/3}.
+%% @returns the time in milliseconds left until the timer expires, or `false'
+%%          if the timer was not found.
+%% @doc     Read the time left of a timer.
+%% @end
+%%-----------------------------------------------------------------------------
+-spec read_timer(TimerRef :: reference()) -> false | non_neg_integer().
+read_timer(TimerRef) ->
+    maybe_start(),
+    gen_server:call(?SERVER_NAME, {read, TimerRef}).
 
 -spec get_timer_refs() -> [reference()].
 get_timer_refs() ->
@@ -86,9 +99,8 @@ get_timer_refs() ->
 %%-----------------------------------------------------------------------------
 -spec send_after(non_neg_integer(), pid() | atom(), term()) -> reference().
 send_after(Time, Dest, Msg) ->
-    TimerRef = erlang:make_ref(),
-    spawn(?MODULE, send_after_timer, [Time, Dest, Msg]),
-    TimerRef.
+    maybe_start(),
+    gen_server:call(?SERVER_NAME, {send_after, Time, Dest, Msg}).
 
 %%
 %% ?GEN_SERVER callbacks
@@ -100,20 +112,30 @@ init([]) ->
 
 %% @hidden
 handle_call(get_timer_refs, _From, #state{timers = Timers} = State) ->
-    {reply, [TimerRef || {TimerRef, _Pid} <- Timers], State};
+    {reply, [TimerRef || {TimerRef, _Pid, _Deadline} <- Timers], State};
 handle_call({cancel, TimerRef}, From, #state{timers = Timers} = State) ->
     case lists:keyfind(TimerRef, 1, Timers) of
         false ->
             {reply, false, State};
-        {TimerRef, Pid} ->
+        {TimerRef, Pid, Deadline} ->
             _MonitorRef = erlang:monitor(process, Pid),
             Pid ! {cancel, From},
-            NewTimers = lists:keyreplace(Pid, 2, Timers, {{canceled, From}, Pid}),
+            NewTimers = lists:keyreplace(Pid, 2, Timers, {{canceled, From}, Pid, Deadline}),
             {noreply, State#state{timers = NewTimers}}
     end;
-handle_call({Time, Dest, Msg}, _From, #state{timers = Timers} = State) ->
-    {TimerRef, Pid} = do_start_timer(Time, Dest, Msg),
-    {reply, TimerRef, State#state{timers = [{TimerRef, Pid} | Timers]}}.
+handle_call({read, TimerRef}, _From, #state{timers = Timers} = State) ->
+    case lists:keyfind(TimerRef, 1, Timers) of
+        false ->
+            {reply, false, State};
+        {TimerRef, _Pid, Deadline} ->
+            {reply, erlang:max(0, Deadline - erlang:monotonic_time(millisecond)), State}
+    end;
+handle_call({start_timer, Time, Dest, Msg}, _From, State) ->
+    TimerRef = erlang:make_ref(),
+    {reply, TimerRef, do_start_timer(TimerRef, Time, Dest, {timeout, TimerRef, Msg}, State)};
+handle_call({send_after, Time, Dest, Msg}, _From, State) ->
+    TimerRef = erlang:make_ref(),
+    {reply, TimerRef, do_start_timer(TimerRef, Time, Dest, Msg, State)}.
 
 %% @hidden
 handle_cast(_Request, State) ->
@@ -123,10 +145,10 @@ handle_cast(_Request, State) ->
 handle_info({fired, Pid}, #state{timers = Timers} = State) ->
     NewTimers =
         case lists:keyfind(Pid, 2, Timers) of
-            {{canceled, From}, Pid} ->
+            {{canceled, From}, Pid, _Deadline} ->
                 gen_server:reply(From, false),
                 lists:keydelete(Pid, 2, Timers);
-            {_TimerRef, Pid} ->
+            {_TimerRef, Pid, _Deadline} ->
                 lists:keydelete(Pid, 2, Timers);
             false ->
                 Timers
@@ -139,7 +161,7 @@ handle_info({'DOWN', _MonitorRef, process, Pid, _Reason}, #state{timers = Timers
     case lists:keyfind(Pid, 2, Timers) of
         false ->
             {noreply, State};
-        {{canceled, From}, Pid} ->
+        {{canceled, From}, Pid, _Deadline} ->
             gen_server:reply(From, false),
             NewTimers = lists:keydelete(Pid, 2, Timers),
             {noreply, State#state{timers = NewTimers}}
@@ -153,27 +175,19 @@ terminate(_Reason, _State) ->
 %% internal functions
 
 %% @private
-do_start_timer(Time, Dest, Msg) ->
-    TimerRef = erlang:make_ref(),
-    Pid = spawn(?MODULE, run_timer, [self(), Time, TimerRef, Dest, Msg]),
-    {TimerRef, Pid}.
+do_start_timer(TimerRef, Time, Dest, Message, #state{timers = Timers} = State) ->
+    Deadline = erlang:monotonic_time(millisecond) + Time,
+    Pid = spawn(?MODULE, run_timer, [self(), Time, Dest, Message]),
+    State#state{timers = [{TimerRef, Pid, Deadline} | Timers]}.
 
 %% @private
-run_timer(MgrPid, Time, TimerRef, Dest, Msg) ->
-    Start = erlang:system_time(millisecond),
+run_timer(MgrPid, Time, Dest, Message) ->
+    Start = erlang:monotonic_time(millisecond),
     receive
         {cancel, From} ->
             MgrPid ! {canceled, self()},
-            gen_server:reply(From, Time - (erlang:system_time(millisecond) - Start))
+            gen_server:reply(From, Time - (erlang:monotonic_time(millisecond) - Start))
     after Time ->
         MgrPid ! {fired, self()},
-        Dest ! {timeout, TimerRef, Msg}
-    end.
-
-%% @private
-send_after_timer(Time, Dest, Msg) ->
-    TimerRef = start_timer(Time, self(), Msg),
-    receive
-        {timeout, TimerRef, Msg} ->
-            Dest ! Msg
+        Dest ! Message
     end.

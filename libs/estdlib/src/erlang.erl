@@ -30,6 +30,7 @@
     apply/3,
     start_timer/3, start_timer/4,
     cancel_timer/1,
+    read_timer/1,
     send_after/3,
     process_info/1,
     process_info/2,
@@ -61,6 +62,8 @@
     nif_error/1,
     get/0,
     get/1,
+    get_keys/0,
+    get_keys/1,
     put/2,
     erase/0,
     erase/1,
@@ -122,6 +125,7 @@
     unlink/1,
     make_ref/0,
     send/2,
+    send/3,
     '!'/2,
     monitor/2,
     monitor/3,
@@ -335,8 +339,8 @@ start_timer(Time, Dest, Msg, _Options) ->
     timer_manager:start_timer(Time, Dest, Msg).
 
 %%-----------------------------------------------------------------------------
-%% @param   TimerRef a timer reference returned from {@link start_timer/3} or
-%%          {@link start_timer/4}.
+%% @param   TimerRef a timer reference returned from {@link start_timer/3},
+%%          {@link start_timer/4} or {@link send_after/3}.
 %% @returns the time in milliseconds left until the timer would have expired,
 %%          or `false' if the timer was not found (e.g., it had already expired
 %%          or been cancelled).
@@ -353,6 +357,19 @@ start_timer(Time, Dest, Msg, _Options) ->
 -spec cancel_timer(TimerRef :: reference()) -> false | non_neg_integer().
 cancel_timer(TimerRef) ->
     timer_manager:cancel_timer(TimerRef).
+
+%%-----------------------------------------------------------------------------
+%% @param   TimerRef a timer reference returned from {@link start_timer/3},
+%%          {@link start_timer/4} or {@link send_after/3}.
+%% @returns the time in milliseconds left until the timer expires, or `false'
+%%          if the timer was not found (e.g., it had already expired or been
+%%          cancelled).
+%% @doc     Read the time left of a timer.
+%% @end
+%%-----------------------------------------------------------------------------
+-spec read_timer(TimerRef :: reference()) -> false | non_neg_integer().
+read_timer(TimerRef) ->
+    timer_manager:read_timer(TimerRef).
 
 %%-----------------------------------------------------------------------------
 %% @param   Time time in milliseconds after which to send the message.
@@ -901,6 +918,25 @@ get() ->
 -spec get(Key :: any()) -> any().
 get(_Key) ->
     erlang:nif_error(undefined).
+
+%%-----------------------------------------------------------------------------
+%% @returns all keys in the process dictionary
+%% @doc     Return all keys present in the process dictionary
+%% @end
+%%-----------------------------------------------------------------------------
+-spec get_keys() -> [any()].
+get_keys() ->
+    [Key || {Key, _Value} <- erlang:get()].
+
+%%-----------------------------------------------------------------------------
+%% @param   Value   value to look for in the process dictionary
+%% @returns keys associated with `Value' in the process dictionary
+%% @doc     Return all keys of the process dictionary whose value is `Value'
+%% @end
+%%-----------------------------------------------------------------------------
+-spec get_keys(Value :: any()) -> [any()].
+get_keys(Value) ->
+    [Key || {Key, V} <- erlang:get(), V =:= Value].
 
 %%-----------------------------------------------------------------------------
 %% @param   Key     key to add to the process dictionary
@@ -1644,6 +1680,22 @@ make_ref() ->
 -spec send(Target :: send_destination(), Message :: Message) -> Message.
 send(_Target, _Message) ->
     erlang:nif_error(undefined).
+
+%%-----------------------------------------------------------------------------
+%% @param   Target  process, registered name or alias to send the message to
+%% @param   Message message to send
+%% @param   Options send options
+%% @returns `ok'
+%% @doc     Send a message to a given process. `noconnect' and `nosuspend'
+%%          options are accepted but have no effect, as sending never
+%%          suspends the caller and there is no auto-connection.
+%% @end
+%%-----------------------------------------------------------------------------
+-spec send(Target :: send_destination(), Message :: term(), Options :: [nosuspend | noconnect]) ->
+    ok.
+send(Target, Message, Options) when erlang:is_list(Options) ->
+    erlang:send(Target, Message),
+    ok.
 
 %%-----------------------------------------------------------------------------
 %% @param   Target  process, registered name or alias to send the message to

@@ -28,6 +28,8 @@ test() ->
     ok = test_cancel_timer_after_expiry(),
     ok = test_erlang_cancel_timer(),
     pong = test_send_after(),
+    ok = test_cancel_send_after(),
+    ok = test_read_timer(),
     ok.
 
 -include("etest.hrl").
@@ -72,6 +74,36 @@ test_erlang_cancel_timer() ->
 test_send_after() ->
     timer_manager:send_after(100, self(), ping),
     pong = wait_for_timeout(ping, 5000).
+
+test_cancel_send_after() ->
+    TimerRef = erlang:send_after(100, self(), test_cancel_send_after),
+    ?ASSERT_MATCH(timer_manager:get_timer_refs(), [TimerRef]),
+    R = erlang:cancel_timer(TimerRef),
+    ?ASSERT_TRUE(is_integer(R)),
+    ?ASSERT_TRUE(R > 0),
+    ?ASSERT_MATCH(timer_manager:get_timer_refs(), []),
+    ok =
+        receive
+            test_cancel_send_after -> fired
+        after 300 -> ok
+        end,
+    ok.
+
+test_read_timer() ->
+    TimerRef = erlang:send_after(60000, self(), test_read_timer),
+    R = erlang:read_timer(TimerRef),
+    ?ASSERT_TRUE(is_integer(R)),
+    ?ASSERT_TRUE(R > 0 andalso R =< 60000),
+    R2 = erlang:cancel_timer(TimerRef),
+    ?ASSERT_TRUE(is_integer(R2)),
+    ?ASSERT_EQUALS(false, erlang:read_timer(TimerRef)),
+    StartTimerRef = erlang:start_timer(10, self(), test_read_timer),
+    receive
+        {timeout, StartTimerRef, test_read_timer} -> ok
+    after 5000 -> throw(timeout)
+    end,
+    ?ASSERT_EQUALS(false, erlang:read_timer(StartTimerRef)),
+    ok.
 
 wait_for_timeout(Msg, Timeout) ->
     receive
