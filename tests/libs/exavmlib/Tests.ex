@@ -185,6 +185,12 @@ defmodule Tests do
 
     # other enum functions
     test_enum_chunk_while()
+    :ok = test_enum_reductions()
+    :ok = test_enum_min_max()
+    :ok = test_enum_sort()
+    :ok = test_enum_slicing()
+    :ok = test_enum_combining()
+    :ok = test_enum_grouping()
 
     # We are about to call Enum.map on an un-enumerable tuple, on purpose.
     IO.puts("Any warnings about Elixir.Enumerable.Tuple.beam are expected and to be ignored.")
@@ -204,6 +210,243 @@ defmodule Tests do
         # code compiled with OTP != 25 doesn't raise Protocol.UndefinedError
         :ok
     end
+
+    :ok
+  end
+
+  defp test_enum_reductions() do
+    24 = Enum.reduce([1, 2, 3, 4], fn x, acc -> x * acc end)
+    10 = Enum.reduce(1..4, fn x, acc -> x + acc end)
+    %Enum.EmptyError{} = catch_error(fn -> Enum.reduce([], fn x, acc -> x + acc end) end)
+
+    10 =
+      Enum.reduce_while(1..100, 0, fn x, acc ->
+        if x < 5, do: {:cont, acc + x}, else: {:halt, acc}
+      end)
+
+    6 = Enum.reduce_while([1, 2, 3], 0, fn x, acc -> {:cont, acc + x} end)
+    3 = Enum.reduce_while(%{a: 1, b: 2}, 0, fn {_k, v}, acc -> {:cont, acc + v} end)
+
+    {[2, 4, 6], 6} = Enum.map_reduce([1, 2, 3], 0, fn x, acc -> {x * 2, x + acc} end)
+    {[1, 2], 3} = Enum.map_reduce(1..2, 0, fn x, acc -> {x, x + acc} end)
+    [1, 3, 6, 10, 15] = Enum.scan(1..5, &(&1 + &2))
+    [] = Enum.scan([], &(&1 + &2))
+    [1, 3, 6, 10, 15] = Enum.scan(1..5, 0, &(&1 + &2))
+
+    55 = Enum.sum(1..10)
+    0 = Enum.sum([])
+    3.5 = Enum.sum([1, 2.5])
+    6 = Enum.sum(MapSet.new([1, 2, 3]))
+    3 = Enum.sum_by([%{count: 1}, %{count: 2}], fn x -> x.count end)
+    3 = Enum.sum_by(%{a: 1, b: 2}, fn {_k, v} -> v end)
+    24 = Enum.product([2, 3, 4])
+    1 = Enum.product([])
+    120 = Enum.product(1..5)
+    24 = Enum.product_by([1, 2, 3], fn x -> x + 1 end)
+
+    2 = Enum.count([1, 2, 3, 4, 5], fn x -> rem(x, 2) == 0 end)
+    1 = Enum.count(%{a: 1, b: 2}, fn {_k, v} -> v > 1 end)
+    5 = Enum.count(1..10, fn x -> x > 5 end)
+
+    true = Enum.empty?([])
+    false = Enum.empty?([1])
+    true = Enum.empty?(%{})
+    false = Enum.empty?(%{a: 1})
+    true = Enum.empty?(MapSet.new())
+    false = Enum.empty?(1..2)
+    true = Enum.empty?(1..0//1)
+
+    :ok
+  end
+
+  defp test_enum_min_max() do
+    3 = Enum.max([1, 3, 2])
+    10 = Enum.max(1..10)
+    :b = Enum.max([:a, :b])
+    0 = Enum.max([], fn -> 0 end)
+    1 = Enum.max([1, 3, 2], &<=/2)
+    -1 = Enum.max([], &>=/2, fn -> -1 end)
+    {:b, 2} = Enum.max(%{a: 1, b: 2})
+    # The first of the maximal elements is returned
+    1 = Enum.max([1, 1.0])
+    %Enum.EmptyError{} = catch_error(fn -> Enum.max([]) end)
+
+    1 = Enum.min([1, 3, 2])
+    1 = Enum.min(1..10)
+    0 = Enum.min([], fn -> 0 end)
+    3 = Enum.min([1, 3, 2], &>=/2)
+    %Enum.EmptyError{} = catch_error(fn -> Enum.min([]) end)
+
+    "aaa" = Enum.max_by(["a", "aaa", "aa"], fn x -> byte_size(x) end)
+    "a" = Enum.max_by(["a", "aaa", "aa"], fn x -> byte_size(x) end, &<=/2)
+    "bb" = Enum.max_by(["a", "bb", "cc"], fn x -> byte_size(x) end)
+    nil = Enum.max_by([], fn x -> x end, fn -> nil end)
+    "a" = Enum.min_by(["a", "aaa", "aa"], fn x -> byte_size(x) end)
+    "aaa" = Enum.min_by(["a", "aaa", "aa"], fn x -> byte_size(x) end, &>=/2)
+    "bb" = Enum.min_by(["bb", "cc", "aaa"], fn x -> byte_size(x) end)
+    nil = Enum.min_by([], fn x -> x end, fn -> nil end)
+    {:a, 1} = Enum.min_by(%{a: 1, b: 2}, fn {_k, v} -> v end)
+    %Enum.EmptyError{} = catch_error(fn -> Enum.min_by([], fn x -> x end) end)
+
+    {1, 3} = Enum.min_max([2, 3, 1])
+    {1, 10} = Enum.min_max(1..10)
+    {5, 5} = Enum.min_max([5])
+    {nil, nil} = Enum.min_max([], fn -> {nil, nil} end)
+    {3, 1} = Enum.min_max([2, 3, 1], &>/2)
+    %Enum.EmptyError{} = catch_error(fn -> Enum.min_max([]) end)
+
+    :ok
+  end
+
+  defp test_enum_sort() do
+    [1, 2, 3] = Enum.sort([3, 1, 2])
+    [1, 2, 3] = Enum.sort(MapSet.new([3, 1, 2]))
+    [a: 1, b: 2] = Enum.sort(%{b: 2, a: 1})
+    [1, 2, 3] = Enum.sort([3, 1, 2], :asc)
+    [3, 2, 1] = Enum.sort([3, 1, 2], :desc)
+    [3, 2, 1] = Enum.sort(1..3, &>=/2)
+    [3, 2, 1] = Enum.sort([1, 2, 3], fn a, b -> a > b end)
+    [] = Enum.sort([], :desc)
+
+    # stable sort
+    ["of", "some", "kind", "monster"] =
+      Enum.sort(["some", "kind", "of", "monster"], &(byte_size(&1) <= byte_size(&2)))
+
+    ["monster", "some", "kind", "of"] =
+      Enum.sort(["some", "kind", "of", "monster"], &(byte_size(&1) >= byte_size(&2)))
+
+    ["of", "some", "kind", "monster"] =
+      Enum.sort_by(["some", "kind", "of", "monster"], &byte_size/1)
+
+    ["monster", "some", "kind", "of"] =
+      Enum.sort_by(["some", "kind", "of", "monster"], &byte_size/1, :desc)
+
+    [%{n: 3}, %{n: 2}, %{n: 1}] = Enum.sort_by([%{n: 1}, %{n: 3}, %{n: 2}], & &1.n, :desc)
+    [%{n: 1}, %{n: 2}] = Enum.sort_by([%{n: 2}, %{n: 1}], & &1.n, &<=/2)
+    [b: 1, a: 2] = Enum.sort_by(%{a: 2, b: 1}, fn {_k, v} -> v end)
+
+    [{1, :a}, {1, :b}, {1, :c}, {2, :d}] =
+      Enum.sort_by([{2, :d}, {1, :a}, {1, :b}, {1, :c}], &elem(&1, 0))
+
+    [{2, :d}, {1, :a}, {1, :b}, {1, :c}] =
+      Enum.sort_by([{1, :a}, {2, :d}, {1, :b}, {1, :c}], &elem(&1, 0), :desc)
+
+    :ok
+  end
+
+  defp test_enum_slicing() do
+    [1, 2] = Enum.take([1, 2, 3], 2)
+    [1, 2, 3] = Enum.take([1, 2, 3], 10)
+    [] = Enum.take([1, 2, 3], 0)
+    [3] = Enum.take([1, 2, 3], -1)
+    [1, 2, 3] = Enum.take([1, 2, 3], -10)
+    [1, 2, 3] = Enum.take(1..1_000_000, 3)
+    [9, 10] = Enum.take(1..10, -2)
+    [_] = Enum.take(%{a: 1, b: 2}, 1)
+
+    [3] = Enum.drop([1, 2, 3], 2)
+    [] = Enum.drop([1, 2, 3], 10)
+    [1, 2, 3] = Enum.drop([1, 2, 3], 0)
+    [1, 2] = Enum.drop([1, 2, 3], -1)
+    [] = Enum.drop([1, 2, 3], -10)
+    [8, 9, 10] = Enum.drop(1..10, 7)
+
+    [1, 2] = Enum.take_while([1, 2, 3, 1], fn x -> x < 3 end)
+    [] = Enum.take_while([], fn x -> x < 3 end)
+    [1, 2] = Enum.take_while(1..10, fn x -> x < 3 end)
+    [3, 1] = Enum.drop_while([1, 2, 3, 1], fn x -> x < 3 end)
+    [] = Enum.drop_while([1, 2], fn x -> x < 3 end)
+
+    {[1, 2], [3]} = Enum.split([1, 2, 3], 2)
+    {[1, 2, 3], []} = Enum.split([1, 2, 3], 10)
+    {[], [1, 2, 3]} = Enum.split([1, 2, 3], 0)
+    {[1, 2], [3]} = Enum.split([1, 2, 3], -1)
+    {[], [1, 2, 3]} = Enum.split([1, 2, 3], -10)
+    {[1], [2, 3]} = Enum.split(1..3, 1)
+    {[1, 2], [3, 4]} = Enum.split_while([1, 2, 3, 4], fn x -> x < 3 end)
+    {[], [1, 2]} = Enum.split_while(1..2, fn x -> x > 3 end)
+
+    {:ok, 2} = Enum.fetch([2, 4, 6], 0)
+    {:ok, 6} = Enum.fetch([2, 4, 6], -1)
+    :error = Enum.fetch([2, 4, 6], 4)
+    {:ok, 5} = Enum.fetch(1..10, 4)
+    6 = Enum.fetch!([2, 4, 6], 2)
+
+    %Enum.OutOfBoundsError{index: 4, enumerable: [2, 4, 6]} =
+      catch_error(fn -> Enum.fetch!([2, 4, 6], 4) end)
+
+    [[1, 2], [3, 4], [5]] = Enum.chunk_every([1, 2, 3, 4, 5], 2)
+    [[1, 2, 3], [3, 4, 5]] = Enum.chunk_every([1, 2, 3, 4, 5, 6], 3, 2, :discard)
+    [[1, 2, 3], [3, 4, 5], [5, 6]] = Enum.chunk_every([1, 2, 3, 4, 5, 6], 3, 2)
+    [[1, 2, 3], [4, 7]] = Enum.chunk_every([1, 2, 3, 4], 3, 3, [7])
+    [[1, 2, 3], [4, 5, 6]] = Enum.chunk_every(1..6, 3)
+    [[1, 2, 3], [4, 0, 1]] = Enum.chunk_every(1..4, 3, 3, 0..9)
+    [] = Enum.chunk_every([], 2)
+
+    :ok
+  end
+
+  defp test_enum_combining() do
+    [1, 2, 3, 4, 5] = Enum.concat([1..3, [4, 5]])
+    [1, 2, 3] = Enum.concat([[1], [2, 3], []])
+    [] = Enum.concat([])
+    [1, 2, 3, 4, 5] = Enum.concat(1..3, [4, 5])
+    [1, 2, 3] = Enum.concat([1], [2, 3])
+
+    [3, 2, 1, 4, 5] = Enum.reverse([1, 2, 3], [4, 5])
+    [3, 2, 1, 4, 5] = Enum.reverse(1..3, 4..5)
+
+    [1, 0, 2, 0, 3] = Enum.intersperse([1, 2, 3], 0)
+    [1] = Enum.intersperse([1], 0)
+    [] = Enum.intersperse([], 0)
+    [1, :x, 2] = Enum.intersperse(1..2, :x)
+
+    [a: 0, b: 1] = Enum.with_index([:a, :b])
+    [a: 1, b: 2] = Enum.with_index([:a, :b], 1)
+    [{0, :a}, {1, :b}] = Enum.with_index([:a, :b], fn x, i -> {i, x} end)
+    [{1, 0}, {2, 1}] = Enum.with_index(1..2)
+
+    [{1, :a}, {2, :b}] = Enum.zip([1, 2, 3], [:a, :b])
+    [{1, :a}, {2, :b}] = Enum.zip(1..2, [:a, :b, :c])
+    [] = Enum.zip([], [:a])
+    [{1, :a, "x"}, {2, :b, "y"}] = Enum.zip([[1, 2, 3], [:a, :b], ["x", "y"]])
+    [] = Enum.zip([])
+    [4, 6] = Enum.zip_with([1, 2], [3, 4], fn x, y -> x + y end)
+    [9, 12] = Enum.zip_with([[1, 2], [3, 4], 5..6], fn [x, y, z] -> x + y + z end)
+
+    {[:a, :b], [1, 2]} = Enum.unzip([{:a, 1}, {:b, 2}])
+    {[], []} = Enum.unzip([])
+    {keys, values} = Enum.unzip(%{a: 1, b: 2})
+    [:a, :b] = Enum.sort(keys)
+    [1, 2] = Enum.sort(values)
+
+    :ok
+  end
+
+  defp test_enum_grouping() do
+    [1, 2, 3] = Enum.uniq([1, 2, 3, 3, 2, 1])
+    [1, 1.0] = Enum.uniq([1, 1.0, 1])
+    [] = Enum.uniq([])
+    [{1, :x}, {2, :y}] = Enum.uniq_by([{1, :x}, {2, :y}, {1, :z}], fn {x, _} -> x end)
+    [1, 2] = Enum.uniq_by(1..10, fn x -> rem(x, 2) end)
+
+    [1, 2, 3, 2, 1] = Enum.dedup([1, 2, 3, 3, 2, 1])
+    [1, 1.0, 2] = Enum.dedup([1, 1.0, 2, 2])
+    [] = Enum.dedup([])
+    [5, 1, 3, 2] = Enum.dedup_by([5, 1, 2, 3, 2, 1], fn x -> x > 2 end)
+
+    %{3 => ["ant", "cat"], 5 => ["dingo"], 7 => ["buffalo"]} =
+      Enum.group_by(["ant", "buffalo", "cat", "dingo"], &byte_size/1)
+
+    %{3 => ["a", "c"], 5 => ["d"], 7 => ["b"]} =
+      Enum.group_by(["ant", "buffalo", "cat", "dingo"], &byte_size/1, &binary_part(&1, 0, 1))
+
+    %{true: [2, 4], false: [1, 3]} = Enum.group_by(1..4, &(rem(&1, 2) == 0))
+    %{} = Enum.group_by([], & &1)
+
+    %{"ant" => 3, "buffalo" => 1} = Enum.frequencies(["ant", "buffalo", "ant", "ant"])
+    %{} = Enum.frequencies([])
+    %{true: 2, false: 3} = Enum.frequencies_by(1..5, &(rem(&1, 2) == 0))
 
     :ok
   end

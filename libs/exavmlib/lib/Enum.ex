@@ -23,6 +23,8 @@ defmodule Enum do
   # This avoids crashing the compiler at build time
   @compile {:autoload, false}
 
+  import Kernel, except: [max: 2, min: 2]
+
   @type t :: Enumerable.t()
   @type acc :: any
   @type index :: integer
@@ -1037,12 +1039,1068 @@ defmodule Enum do
   def to_list(%{} = enumerable), do: Map.to_list(enumerable)
   def to_list(enumerable), do: reverse(enumerable) |> :lists.reverse()
 
+  ## Reductions
+
+  @doc """
+  Invokes `fun` for each element in the `enumerable`, using the first
+  element as the initial accumulator.
+
+  Raises `Enum.EmptyError` if `enumerable` is empty.
+
+  ## Examples
+
+      iex> Enum.reduce([1, 2, 3, 4], fn x, acc -> x * acc end)
+      24
+
+  """
+  @spec reduce(t, (element, acc -> acc)) :: acc
+  def reduce(enumerable, fun) do
+    case to_list(enumerable) do
+      [head | tail] -> :lists.foldl(fun, head, tail)
+      [] -> raise Enum.EmptyError
+    end
+  end
+
+  @doc """
+  Reduces `enumerable` until `fun` returns `{:halt, term}`.
+
+  `fun` must return `{:cont, acc}` to continue or `{:halt, acc}` to stop.
+
+  ## Examples
+
+      iex> Enum.reduce_while(1..100, 0, fn x, acc ->
+      ...>   if x < 5, do: {:cont, acc + x}, else: {:halt, acc}
+      ...> end)
+      10
+
+  """
+  @spec reduce_while(t, any, (element, any -> {:cont, any} | {:halt, any})) :: any
+  def reduce_while(enumerable, acc, fun) do
+    Enumerable.reduce(enumerable, {:cont, acc}, fun) |> elem(1)
+  end
+
+  @doc """
+  Invokes `fun` for each element, returning a tuple with the list of mapped
+  elements and the final accumulator.
+
+  ## Examples
+
+      iex> Enum.map_reduce([1, 2, 3], 0, fn x, acc -> {x * 2, x + acc} end)
+      {[2, 4, 6], 6}
+
+  """
+  @spec map_reduce(t, acc, (element, acc -> {element, acc})) :: {list, acc}
+  def map_reduce(enumerable, acc, fun) do
+    :lists.mapfoldl(fun, acc, to_list(enumerable))
+  end
+
+  @doc """
+  Applies `fun` to each element, emitting each intermediate accumulator and
+  using the first element as the starting value.
+
+  ## Examples
+
+      iex> Enum.scan(1..5, &(&1 + &2))
+      [1, 3, 6, 10, 15]
+
+  """
+  @spec scan(t, (element, any -> any)) :: list
+  def scan(enumerable, fun) do
+    case to_list(enumerable) do
+      [head | tail] -> [head | scan(tail, head, fun)]
+      [] -> []
+    end
+  end
+
+  @doc """
+  Applies `fun` to each element, emitting each intermediate accumulator and
+  using `acc` as the starting value.
+
+  ## Examples
+
+      iex> Enum.scan(1..5, 0, &(&1 + &2))
+      [1, 3, 6, 10, 15]
+
+  """
+  @spec scan(t, any, (element, any -> any)) :: list
+  def scan(enumerable, acc, fun) do
+    {result, _acc} =
+      map_reduce(enumerable, acc, fn entry, acc ->
+        acc = fun.(entry, acc)
+        {acc, acc}
+      end)
+
+    result
+  end
+
+  @doc """
+  Returns the sum of all elements.
+
+  ## Examples
+
+      iex> Enum.sum(1..10)
+      55
+
+  """
+  @spec sum(t) :: number
+  def sum(enumerable) do
+    reduce(enumerable, 0, fn entry, acc -> acc + entry end)
+  end
+
+  @doc """
+  Maps and sums the given `enumerable` in one pass.
+
+  ## Examples
+
+      iex> Enum.sum_by([%{count: 1}, %{count: 2}], fn x -> x.count end)
+      3
+
+  """
+  @spec sum_by(t, (element -> number)) :: number
+  def sum_by(enumerable, mapper) when is_function(mapper, 1) do
+    reduce(enumerable, 0, fn entry, acc -> acc + mapper.(entry) end)
+  end
+
+  @doc """
+  Returns the product of all elements.
+
+  ## Examples
+
+      iex> Enum.product([2, 3, 4])
+      24
+
+  """
+  @spec product(t) :: number
+  def product(enumerable) do
+    reduce(enumerable, 1, fn entry, acc -> acc * entry end)
+  end
+
+  @doc """
+  Maps and computes the product of the given `enumerable` in one pass.
+  """
+  @spec product_by(t, (element -> number)) :: number
+  def product_by(enumerable, mapper) when is_function(mapper, 1) do
+    reduce(enumerable, 1, fn entry, acc -> acc * mapper.(entry) end)
+  end
+
+  @doc """
+  Returns the count of elements in the `enumerable` for which `fun` returns
+  a truthy value.
+
+  ## Examples
+
+      iex> Enum.count([1, 2, 3, 4, 5], fn x -> rem(x, 2) == 0 end)
+      2
+
+  """
+  @spec count(t, (element -> as_boolean(term))) :: non_neg_integer
+  def count(enumerable, fun) do
+    reduce(enumerable, 0, fn entry, acc ->
+      if fun.(entry), do: acc + 1, else: acc
+    end)
+  end
+
+  @doc """
+  Returns `true` if `enumerable` is empty.
+
+  ## Examples
+
+      iex> Enum.empty?([])
+      true
+
+      iex> Enum.empty?(1..2)
+      false
+
+  """
+  @spec empty?(t) :: boolean
+  def empty?(enumerable) when is_list(enumerable), do: enumerable == []
+
+  def empty?(enumerable) when is_map(enumerable) and not is_struct(enumerable),
+    do: map_size(enumerable) == 0
+
+  def empty?(enumerable) do
+    Enumerable.reduce(enumerable, {:cont, true}, fn _, _ -> {:halt, false} end) |> elem(1)
+  end
+
+  ## Min and max
+
+  @doc """
+  Returns the maximal element in the `enumerable` according to Erlang's
+  term ordering, or according to `sorter`.
+
+  `sorter` can be a 2-arity function or a module implementing `compare/2`.
+  If the enumerable is empty, `empty_fallback` is called; by default it
+  raises `Enum.EmptyError`.
+
+  ## Examples
+
+      iex> Enum.max([1, 3, 2])
+      3
+
+      iex> Enum.max([], fn -> 0 end)
+      0
+
+  """
+  @spec max(t, (element, element -> boolean) | module, (-> empty_result)) ::
+          element | empty_result
+        when empty_result: any
+  def max(enumerable), do: aggregate(enumerable, &max_sort/2, &raise_empty/0)
+
+  def max(enumerable, empty_fallback) when is_function(empty_fallback, 0) do
+    aggregate(enumerable, &max_sort/2, empty_fallback)
+  end
+
+  def max(enumerable, sorter), do: aggregate(enumerable, max_sort_fun(sorter), &raise_empty/0)
+
+  def max(enumerable, sorter, empty_fallback) when is_function(empty_fallback, 0) do
+    aggregate(enumerable, max_sort_fun(sorter), empty_fallback)
+  end
+
+  @doc """
+  Returns the minimal element in the `enumerable` according to Erlang's
+  term ordering, or according to `sorter`.
+
+  See `max/3` for the meaning of `sorter` and `empty_fallback`.
+
+  ## Examples
+
+      iex> Enum.min([1, 3, 2])
+      1
+
+  """
+  @spec min(t, (element, element -> boolean) | module, (-> empty_result)) ::
+          element | empty_result
+        when empty_result: any
+  def min(enumerable), do: aggregate(enumerable, &min_sort/2, &raise_empty/0)
+
+  def min(enumerable, empty_fallback) when is_function(empty_fallback, 0) do
+    aggregate(enumerable, &min_sort/2, empty_fallback)
+  end
+
+  def min(enumerable, sorter), do: aggregate(enumerable, min_sort_fun(sorter), &raise_empty/0)
+
+  def min(enumerable, sorter, empty_fallback) when is_function(empty_fallback, 0) do
+    aggregate(enumerable, min_sort_fun(sorter), empty_fallback)
+  end
+
+  @doc """
+  Returns the element for which `fun` returns the maximal value.
+
+  If multiple elements are maximal, the first one found is returned.
+
+  ## Examples
+
+      iex> Enum.max_by(["a", "aaa", "aa"], fn x -> byte_size(x) end)
+      "aaa"
+
+  """
+  @spec max_by(t, (element -> any), (element, element -> boolean) | module, (-> empty_result)) ::
+          element | empty_result
+        when empty_result: any
+  def max_by(enumerable, fun), do: aggregate_by(enumerable, fun, &max_sort/2, &raise_empty/0)
+
+  def max_by(enumerable, fun, empty_fallback) when is_function(empty_fallback, 0) do
+    aggregate_by(enumerable, fun, &max_sort/2, empty_fallback)
+  end
+
+  def max_by(enumerable, fun, sorter) do
+    aggregate_by(enumerable, fun, max_sort_fun(sorter), &raise_empty/0)
+  end
+
+  def max_by(enumerable, fun, sorter, empty_fallback) when is_function(empty_fallback, 0) do
+    aggregate_by(enumerable, fun, max_sort_fun(sorter), empty_fallback)
+  end
+
+  @doc """
+  Returns the element for which `fun` returns the minimal value.
+
+  If multiple elements are minimal, the first one found is returned.
+
+  ## Examples
+
+      iex> Enum.min_by(["a", "aaa", "aa"], fn x -> byte_size(x) end)
+      "a"
+
+  """
+  @spec min_by(t, (element -> any), (element, element -> boolean) | module, (-> empty_result)) ::
+          element | empty_result
+        when empty_result: any
+  def min_by(enumerable, fun), do: aggregate_by(enumerable, fun, &min_sort/2, &raise_empty/0)
+
+  def min_by(enumerable, fun, empty_fallback) when is_function(empty_fallback, 0) do
+    aggregate_by(enumerable, fun, &min_sort/2, empty_fallback)
+  end
+
+  def min_by(enumerable, fun, sorter) do
+    aggregate_by(enumerable, fun, min_sort_fun(sorter), &raise_empty/0)
+  end
+
+  def min_by(enumerable, fun, sorter, empty_fallback) when is_function(empty_fallback, 0) do
+    aggregate_by(enumerable, fun, min_sort_fun(sorter), empty_fallback)
+  end
+
+  @doc """
+  Returns a tuple with the minimal and the maximal elements.
+
+  ## Examples
+
+      iex> Enum.min_max([2, 3, 1])
+      {1, 3}
+
+      iex> Enum.min_max([], fn -> {nil, nil} end)
+      {nil, nil}
+
+  """
+  @spec min_max(t, (element, element -> boolean) | module, (-> empty_result)) ::
+          {element, element} | empty_result
+        when empty_result: any
+  def min_max(enumerable), do: min_max(enumerable, &min_max_sort/2, &raise_empty/0)
+
+  def min_max(enumerable, empty_fallback) when is_function(empty_fallback, 0) do
+    min_max(enumerable, &min_max_sort/2, empty_fallback)
+  end
+
+  def min_max(enumerable, sorter), do: min_max(enumerable, sorter, &raise_empty/0)
+
+  def min_max(enumerable, sorter, empty_fallback) when is_function(empty_fallback, 0) do
+    sorter = min_max_sort_fun(sorter)
+
+    case to_list(enumerable) do
+      [head | tail] ->
+        :lists.foldl(
+          fn entry, {min, max} = acc ->
+            cond do
+              sorter.(entry, min) -> {entry, max}
+              sorter.(max, entry) -> {min, entry}
+              true -> acc
+            end
+          end,
+          {head, head},
+          tail
+        )
+
+      [] ->
+        empty_fallback.()
+    end
+  end
+
+  ## Sorting
+
+  @doc """
+  Sorts the `enumerable` according to Erlang's term ordering.
+
+  ## Examples
+
+      iex> Enum.sort([3, 2, 1])
+      [1, 2, 3]
+
+  """
+  @spec sort(t) :: list
+  def sort(enumerable), do: :lists.sort(to_list(enumerable))
+
+  @doc """
+  Sorts the `enumerable` by the given `sorter`.
+
+  `sorter` can be `:asc`, `:desc`, a 2-arity function returning `true` when
+  the first argument must precede the second (or is equal to it), a module
+  implementing `compare/2`, or `{:asc, module}` / `{:desc, module}`.
+
+  The sort is stable.
+
+  ## Examples
+
+      iex> Enum.sort([1, 2, 3], :desc)
+      [3, 2, 1]
+
+      iex> Enum.sort(["some", "kind", "of", "monster"], &(byte_size(&1) <= byte_size(&2)))
+      ["of", "some", "kind", "monster"]
+
+  """
+  @spec sort(t, (element, element -> boolean) | :asc | :desc | module | {:asc | :desc, module}) ::
+          list
+  def sort(enumerable, :asc), do: sort(enumerable)
+
+  def sort(enumerable, sorter) do
+    sort_list(to_list(enumerable), to_sort_fun(sorter))
+  end
+
+  @doc """
+  Sorts the `enumerable` by the values returned by `mapper`, using `sorter`
+  (`:asc` by default, see `sort/2`) to compare them.
+
+  The sort is stable and `mapper` is called once per element.
+
+  ## Examples
+
+      iex> Enum.sort_by(["some", "kind", "of", "monster"], &byte_size/1)
+      ["of", "some", "kind", "monster"]
+
+      iex> Enum.sort_by([%{n: 1}, %{n: 3}, %{n: 2}], & &1.n, :desc)
+      [%{n: 3}, %{n: 2}, %{n: 1}]
+
+  """
+  @spec sort_by(t, (element -> any), (any, any -> boolean) | :asc | :desc | module) :: list
+  def sort_by(enumerable, mapper, sorter \\ :asc) when is_function(mapper, 1) do
+    sorter = to_sort_fun(sorter)
+
+    enumerable
+    |> map(fn entry -> {mapper.(entry), entry} end)
+    |> sort_list(fn {a, _}, {b, _} -> sorter.(a, b) end)
+    |> map(fn {_, entry} -> entry end)
+  end
+
+  ## Slicing
+
+  @doc """
+  Takes the first `amount` elements from the `enumerable`, or the last ones
+  if `amount` is negative.
+
+  ## Examples
+
+      iex> Enum.take([1, 2, 3], 2)
+      [1, 2]
+
+      iex> Enum.take([1, 2, 3], -1)
+      [3]
+
+  """
+  @spec take(t, integer) :: list
+  def take(_enumerable, 0), do: []
+
+  def take(enumerable, amount) when is_integer(amount) and amount > 0 do
+    slice_any(enumerable, 0, amount)
+  end
+
+  def take(enumerable, amount) when is_integer(amount) and amount < 0 do
+    {count, fun} = slice_count_and_fun(enumerable)
+    first = Kernel.max(amount + count, 0)
+    fun.(first, count - first)
+  end
+
+  @doc """
+  Drops the first `amount` elements from the `enumerable`, or the last ones
+  if `amount` is negative.
+
+  ## Examples
+
+      iex> Enum.drop([1, 2, 3], 2)
+      [3]
+
+      iex> Enum.drop([1, 2, 3], -1)
+      [1, 2]
+
+  """
+  @spec drop(t, integer) :: list
+  def drop(enumerable, amount) when is_integer(amount) and amount >= 0 do
+    drop_list(to_list(enumerable), amount)
+  end
+
+  def drop(enumerable, amount) when is_integer(amount) and amount < 0 do
+    list = to_list(enumerable)
+    take_n(list, length(list) + amount)
+  end
+
+  @doc """
+  Takes the elements from the beginning of the `enumerable` while `fun`
+  returns a truthy value.
+
+  ## Examples
+
+      iex> Enum.take_while([1, 2, 3, 1], fn x -> x < 3 end)
+      [1, 2]
+
+  """
+  @spec take_while(t, (element -> as_boolean(term))) :: list
+  def take_while(enumerable, fun) do
+    enumerable |> to_list() |> split_while_list(fun, []) |> elem(0)
+  end
+
+  @doc """
+  Drops elements at the beginning of the `enumerable` while `fun` returns a
+  truthy value.
+
+  ## Examples
+
+      iex> Enum.drop_while([1, 2, 3, 1], fn x -> x < 3 end)
+      [3, 1]
+
+  """
+  @spec drop_while(t, (element -> as_boolean(term))) :: list
+  def drop_while(enumerable, fun) do
+    enumerable |> to_list() |> drop_while_list(fun)
+  end
+
+  @doc """
+  Splits the `enumerable` into two lists, leaving `count` elements in the
+  first one. A negative `count` counts from the end.
+
+  ## Examples
+
+      iex> Enum.split([1, 2, 3], 2)
+      {[1, 2], [3]}
+
+      iex> Enum.split([1, 2, 3], -1)
+      {[1, 2], [3]}
+
+  """
+  @spec split(t, integer) :: {list, list}
+  def split(enumerable, count) when is_integer(count) and count >= 0 do
+    split_list(to_list(enumerable), count, [])
+  end
+
+  def split(enumerable, count) when is_integer(count) and count < 0 do
+    list = to_list(enumerable)
+    split_list(list, Kernel.max(length(list) + count, 0), [])
+  end
+
+  @doc """
+  Splits the `enumerable` in two at the position of the first element for
+  which `fun` returns a falsy value.
+
+  ## Examples
+
+      iex> Enum.split_while([1, 2, 3, 4], fn x -> x < 3 end)
+      {[1, 2], [3, 4]}
+
+  """
+  @spec split_while(t, (element -> as_boolean(term))) :: {list, list}
+  def split_while(enumerable, fun) do
+    enumerable |> to_list() |> split_while_list(fun, [])
+  end
+
+  @doc """
+  Finds the element at the given `index` (zero-based), returning
+  `{:ok, element}` or `:error`.
+
+  ## Examples
+
+      iex> Enum.fetch([2, 4, 6], 0)
+      {:ok, 2}
+
+      iex> Enum.fetch([2, 4, 6], 4)
+      :error
+
+  """
+  @spec fetch(t, index) :: {:ok, element} | :error
+  def fetch(enumerable, index) when is_integer(index) do
+    case slice_any(enumerable, index, 1) do
+      [value] -> {:ok, value}
+      [] -> :error
+    end
+  end
+
+  @doc """
+  Finds the element at the given `index` (zero-based), raising
+  `Enum.OutOfBoundsError` if `index` is out of bounds.
+  """
+  @spec fetch!(t, index) :: element
+  def fetch!(enumerable, index) when is_integer(index) do
+    case slice_any(enumerable, index, 1) do
+      [value] -> value
+      [] -> raise Enum.OutOfBoundsError, index: index, enumerable: enumerable
+    end
+  end
+
+  @doc """
+  Splits the `enumerable` into chunks of `count` elements each.
+
+  See `chunk_every/4`.
+
+  ## Examples
+
+      iex> Enum.chunk_every([1, 2, 3, 4, 5], 2)
+      [[1, 2], [3, 4], [5]]
+
+  """
+  @spec chunk_every(t, pos_integer) :: [list]
+  def chunk_every(enumerable, count), do: chunk_every(enumerable, count, count, [])
+
+  @doc """
+  Splits the `enumerable` into chunks of `count` elements each, where each
+  new chunk starts `step` elements into the enumerable.
+
+  If the last chunk does not have `count` elements, it is filled with
+  elements from `leftover`. If `leftover` is `:discard`, the incomplete last
+  chunk is discarded.
+
+  ## Examples
+
+      iex> Enum.chunk_every([1, 2, 3, 4, 5, 6], 3, 2, :discard)
+      [[1, 2, 3], [3, 4, 5]]
+
+      iex> Enum.chunk_every([1, 2, 3, 4], 3, 3, [7])
+      [[1, 2, 3], [4, 7]]
+
+  """
+  @spec chunk_every(t, pos_integer, pos_integer, t | :discard) :: [list]
+  def chunk_every(enumerable, count, step, leftover \\ [])
+      when is_integer(count) and count > 0 and is_integer(step) and step > 0 do
+    reducers_chunk_every(&chunk_while/4, enumerable, count, step, leftover)
+  end
+
+  # Taken from Stream.Reducers
+  defp reducers_chunk_every(chunk_by, enumerable, count, step, leftover) do
+    limit = Kernel.max(count, step)
+
+    chunk_fun = fn entry, {acc_buffer, acc_count} ->
+      acc_buffer = [entry | acc_buffer]
+      acc_count = acc_count + 1
+
+      new_state =
+        if acc_count >= limit do
+          remaining = acc_count - step
+          {take_n(acc_buffer, remaining), remaining}
+        else
+          {acc_buffer, acc_count}
+        end
+
+      if acc_count == count do
+        {:cont, :lists.reverse(acc_buffer), new_state}
+      else
+        {:cont, new_state}
+      end
+    end
+
+    after_fun = fn {acc_buffer, acc_count} ->
+      if leftover == :discard or acc_count == 0 or acc_count >= count do
+        {:cont, []}
+      else
+        {:cont, :lists.reverse(acc_buffer, take(leftover, count - acc_count)), []}
+      end
+    end
+
+    chunk_by.(enumerable, {[], 0}, chunk_fun, after_fun)
+  end
+
+  ## Combining
+
+  @doc """
+  Given an enumerable of enumerables, concatenates them into a single list.
+
+  ## Examples
+
+      iex> Enum.concat([1..3, [4, 5]])
+      [1, 2, 3, 4, 5]
+
+  """
+  @spec concat(t) :: t
+  def concat(enumerables) do
+    enumerables |> reduce([], fn entry, acc -> reverse(entry, acc) end) |> :lists.reverse()
+  end
+
+  @doc """
+  Concatenates the enumerable on the `right` with the enumerable on the
+  `left`.
+
+  ## Examples
+
+      iex> Enum.concat(1..3, [4, 5])
+      [1, 2, 3, 4, 5]
+
+  """
+  @spec concat(t, t) :: t
+  def concat(left, right) when is_list(left) and is_list(right), do: left ++ right
+  def concat(left, right), do: to_list(left) ++ to_list(right)
+
+  @doc """
+  Reverses the elements in `enumerable`, appends the `tail`, and returns
+  it as a list.
+
+  ## Examples
+
+      iex> Enum.reverse([1, 2, 3], [4, 5])
+      [3, 2, 1, 4, 5]
+
+  """
+  @spec reverse(t, t) :: list
+  def reverse(enumerable, tail) when is_list(enumerable) do
+    :lists.reverse(enumerable, to_list(tail))
+  end
+
+  def reverse(enumerable, tail) do
+    reduce(enumerable, to_list(tail), fn entry, acc -> [entry | acc] end)
+  end
+
+  @doc """
+  Puts `separator` between each element of the `enumerable`.
+
+  ## Examples
+
+      iex> Enum.intersperse([1, 2, 3], 0)
+      [1, 0, 2, 0, 3]
+
+  """
+  @spec intersperse(t, element) :: list
+  def intersperse(enumerable, separator) do
+    case to_list(enumerable) do
+      [head | tail] ->
+        [head | :lists.foldr(fn entry, acc -> [separator, entry | acc] end, [], tail)]
+
+      [] ->
+        []
+    end
+  end
+
+  @doc """
+  Returns the `enumerable` with each element wrapped in a tuple alongside
+  its index, or mapped by `fun.(element, index)`.
+
+  If an integer offset is given, indexes start from it.
+
+  ## Examples
+
+      iex> Enum.with_index([:a, :b])
+      [a: 0, b: 1]
+
+      iex> Enum.with_index([:a, :b], 1)
+      [a: 1, b: 2]
+
+      iex> Enum.with_index([:a, :b], fn x, i -> {i, x} end)
+      [{0, :a}, {1, :b}]
+
+  """
+  @spec with_index(t, integer | (element, index -> value)) :: [value] when value: any
+  def with_index(enumerable, fun_or_offset \\ 0)
+
+  def with_index(enumerable, offset) when is_integer(offset) do
+    with_index(enumerable, offset, fn entry, index -> {entry, index} end)
+  end
+
+  def with_index(enumerable, fun) when is_function(fun, 2) do
+    with_index(enumerable, 0, fun)
+  end
+
+  defp with_index(enumerable, offset, fun) do
+    enumerable
+    |> map_reduce(offset, fn entry, index -> {fun.(entry, index), index + 1} end)
+    |> elem(0)
+  end
+
+  @doc """
+  Zips corresponding elements from two enumerables into a list of tuples.
+
+  Zipping stops as soon as either enumerable runs out of elements.
+
+  ## Examples
+
+      iex> Enum.zip([1, 2, 3], [:a, :b])
+      [{1, :a}, {2, :b}]
+
+  """
+  @spec zip(t, t) :: [{any, any}]
+  def zip(enumerable1, enumerable2) do
+    zip_with(enumerable1, enumerable2, fn a, b -> {a, b} end)
+  end
+
+  @doc """
+  Zips corresponding elements from a finite collection of enumerables into
+  a list of tuples.
+
+  ## Examples
+
+      iex> Enum.zip([[1, 2], [:a, :b], ["x", "y"]])
+      [{1, :a, "x"}, {2, :b, "y"}]
+
+  """
+  @spec zip(t) :: [tuple]
+  def zip(enumerables) do
+    zip_with(enumerables, &:erlang.list_to_tuple/1)
+  end
+
+  @doc """
+  Zips corresponding elements from two enumerables into a list, transforming
+  them with `zip_fun`.
+
+  ## Examples
+
+      iex> Enum.zip_with([1, 2], [3, 4], fn x, y -> x + y end)
+      [4, 6]
+
+  """
+  @spec zip_with(t, t, (any, any -> any)) :: list
+  def zip_with(enumerable1, enumerable2, zip_fun) when is_function(zip_fun, 2) do
+    zip_with_list(to_list(enumerable1), to_list(enumerable2), zip_fun)
+  end
+
+  @doc """
+  Zips corresponding elements from a finite collection of enumerables into
+  a list, transforming them with `zip_fun`, which receives a list of
+  elements.
+
+  ## Examples
+
+      iex> Enum.zip_with([[1, 2], [3, 4], [5, 6]], fn [x, y, z] -> x + y + z end)
+      [9, 12]
+
+  """
+  @spec zip_with(t, ([any] -> any)) :: list
+  def zip_with(enumerables, zip_fun) when is_function(zip_fun, 1) do
+    enumerables |> map(&to_list/1) |> zip_lists(zip_fun)
+  end
+
+  @doc """
+  Opposite of `zip/2`. Extracts two-element tuples from the `enumerable` and
+  groups them together.
+
+  ## Examples
+
+      iex> Enum.unzip([{:a, 1}, {:b, 2}])
+      {[:a, :b], [1, 2]}
+
+  """
+  @spec unzip(t) :: {[element], [element]}
+  def unzip(enumerable) do
+    {as, bs} =
+      reduce(reverse(enumerable), {[], []}, fn {a, b}, {as, bs} -> {[a | as], [b | bs]} end)
+
+    {as, bs}
+  end
+
+  ## Uniqueness and grouping
+
+  @doc """
+  Enumerates the `enumerable`, removing all duplicate elements.
+
+  ## Examples
+
+      iex> Enum.uniq([1, 2, 3, 3, 2, 1])
+      [1, 2, 3]
+
+  """
+  @spec uniq(t) :: list
+  def uniq(enumerable), do: uniq_by(enumerable, fn x -> x end)
+
+  @doc """
+  Enumerates the `enumerable`, removing elements for which `fun` returned
+  duplicate values. The first occurrence of each element is kept.
+
+  ## Examples
+
+      iex> Enum.uniq_by([{1, :x}, {2, :y}, {1, :z}], fn {x, _} -> x end)
+      [{1, :x}, {2, :y}]
+
+  """
+  @spec uniq_by(t, (element -> term)) :: list
+  def uniq_by(enumerable, fun) do
+    {list, _seen} =
+      reduce(enumerable, {[], %{}}, fn entry, {acc, seen} = state ->
+        key = fun.(entry)
+
+        case seen do
+          %{^key => _} -> state
+          %{} -> {[entry | acc], :maps.put(key, true, seen)}
+        end
+      end)
+
+    :lists.reverse(list)
+  end
+
+  @doc """
+  Enumerates the `enumerable`, returning a list where all consecutive
+  duplicate elements are collapsed to a single element.
+
+  ## Examples
+
+      iex> Enum.dedup([1, 2, 3, 3, 2, 1])
+      [1, 2, 3, 2, 1]
+
+  """
+  @spec dedup(t) :: list
+  def dedup(enumerable), do: dedup_by(enumerable, fn x -> x end)
+
+  @doc """
+  Enumerates the `enumerable`, returning a list where all consecutive
+  elements for which `fun` returns the same value are collapsed to the first
+  one.
+
+  ## Examples
+
+      iex> Enum.dedup_by([5, 1, 2, 3, 2, 1], fn x -> x > 2 end)
+      [5, 1, 3, 2]
+
+  """
+  @spec dedup_by(t, (element -> term)) :: list
+  def dedup_by(enumerable, fun) do
+    {list, _} =
+      reduce(enumerable, {[], make_ref()}, fn entry, {acc, previous} = state ->
+        case fun.(entry) do
+          ^previous -> state
+          value -> {[entry | acc], value}
+        end
+      end)
+
+    :lists.reverse(list)
+  end
+
+  @doc """
+  Splits the `enumerable` into groups based on `key_fun`, returning a map
+  whose keys are given by `key_fun` and whose values are lists of elements
+  (mapped by `value_fun`, if given), in their original order.
+
+  ## Examples
+
+      iex> Enum.group_by(~w{ant buffalo cat dingo}, &String.length/1)
+      %{3 => ["ant", "cat"], 5 => ["dingo"], 7 => ["buffalo"]}
+
+  """
+  @spec group_by(t, (element -> any), (element -> any)) :: map
+  def group_by(enumerable, key_fun, value_fun \\ fn x -> x end) when is_function(key_fun, 1) do
+    reduce(reverse(enumerable), %{}, fn entry, acc ->
+      key = key_fun.(entry)
+      value = value_fun.(entry)
+
+      case acc do
+        %{^key => existing} -> %{acc | key => [value | existing]}
+        %{} -> :maps.put(key, [value], acc)
+      end
+    end)
+  end
+
+  @doc """
+  Returns a map with keys as unique elements of `enumerable` and values as
+  the count of every element.
+
+  ## Examples
+
+      iex> Enum.frequencies(~w{ant buffalo ant ant})
+      %{"ant" => 3, "buffalo" => 1}
+
+  """
+  @spec frequencies(t) :: map
+  def frequencies(enumerable), do: frequencies_by(enumerable, fn x -> x end)
+
+  @doc """
+  Returns a map with keys as unique elements given by `key_fun` and values
+  as the count of every element.
+
+  ## Examples
+
+      iex> Enum.frequencies_by(~w{aa aA bb cc}, &String.downcase/1)
+      %{"aa" => 2, "bb" => 1, "cc" => 1}
+
+  """
+  @spec frequencies_by(t, (element -> any)) :: map
+  def frequencies_by(enumerable, key_fun) when is_function(key_fun, 1) do
+    reduce(enumerable, %{}, fn entry, acc ->
+      key = key_fun.(entry)
+
+      case acc do
+        %{^key => value} -> %{acc | key => value + 1}
+        %{} -> :maps.put(key, 1, acc)
+      end
+    end)
+  end
+
   # helpers
 
   @compile {:inline, entry_to_string: 1, reduce: 3}
 
   defp entry_to_string(entry) when is_binary(entry), do: entry
   defp entry_to_string(entry), do: String.Chars.to_string(entry)
+
+  ## min/max
+
+  defp raise_empty(), do: raise(Enum.EmptyError)
+
+  defp max_sort(a, b), do: a >= b
+  defp min_sort(a, b), do: a <= b
+  defp min_max_sort(a, b), do: a < b
+
+  defp max_sort_fun(sorter) when is_function(sorter, 2), do: sorter
+  defp max_sort_fun(module) when is_atom(module), do: &(module.compare(&1, &2) != :lt)
+
+  defp min_sort_fun(sorter) when is_function(sorter, 2), do: sorter
+  defp min_sort_fun(module) when is_atom(module), do: &(module.compare(&1, &2) != :gt)
+
+  defp min_max_sort_fun(sorter) when is_function(sorter, 2), do: sorter
+  defp min_max_sort_fun(module) when is_atom(module), do: &(module.compare(&1, &2) == :lt)
+
+  defp aggregate(enumerable, fun, empty) do
+    case to_list(enumerable) do
+      [head | tail] ->
+        :lists.foldl(fn entry, acc -> if fun.(acc, entry), do: acc, else: entry end, head, tail)
+
+      [] ->
+        empty.()
+    end
+  end
+
+  defp aggregate_by(enumerable, fun, sorter, empty) do
+    case to_list(enumerable) do
+      [head | tail] ->
+        {entry, _} =
+          :lists.foldl(
+            fn entry, {_, fun_ref} = acc ->
+              fun_entry = fun.(entry)
+              if sorter.(fun_ref, fun_entry), do: acc, else: {entry, fun_entry}
+            end,
+            {head, fun.(head)},
+            tail
+          )
+
+        entry
+
+      [] ->
+        empty.()
+    end
+  end
+
+  ## sort
+
+  defp to_sort_fun(sorter) when is_function(sorter, 2), do: sorter
+  defp to_sort_fun(:asc), do: &min_sort/2
+  defp to_sort_fun(:desc), do: &max_sort/2
+  defp to_sort_fun(module) when is_atom(module), do: &(module.compare(&1, &2) != :gt)
+  defp to_sort_fun({:asc, module}) when is_atom(module), do: &(module.compare(&1, &2) != :gt)
+  defp to_sort_fun({:desc, module}) when is_atom(module), do: &(module.compare(&1, &2) != :lt)
+
+  # Elixir sorters return true when the first argument goes first (or is equal
+  # to the second one), while AtomVM's lists:sort/2 picks the element of the
+  # second half first only if fun(Second, First) is true, so the sorter is
+  # negated and flipped to keep the sort stable.
+  defp sort_list(list, sorter) do
+    :lists.sort(fn a, b -> not sorter.(b, a) end, list)
+  end
+
+  ## take, split and zip
+
+  defp take_n(_list, count) when count <= 0, do: []
+  defp take_n(list, count), do: take_list(list, count)
+
+  defp split_list(list, 0, acc), do: {:lists.reverse(acc), list}
+  defp split_list([head | tail], count, acc), do: split_list(tail, count - 1, [head | acc])
+  defp split_list([], _count, acc), do: {:lists.reverse(acc), []}
+
+  defp split_while_list([head | tail] = list, fun, acc) do
+    if fun.(head) do
+      split_while_list(tail, fun, [head | acc])
+    else
+      {:lists.reverse(acc), list}
+    end
+  end
+
+  defp split_while_list([], _fun, acc), do: {:lists.reverse(acc), []}
+
+  defp drop_while_list([head | tail] = list, fun) do
+    if fun.(head), do: drop_while_list(tail, fun), else: list
+  end
+
+  defp drop_while_list([], _fun), do: []
+
+  defp zip_with_list([a | as], [b | bs], fun), do: [fun.(a, b) | zip_with_list(as, bs, fun)]
+  defp zip_with_list(_, _, _fun), do: []
+
+  defp zip_lists([], _fun), do: []
+
+  defp zip_lists(lists, fun) do
+    if :lists.member([], lists) do
+      []
+    else
+      heads = :lists.map(fn [head | _] -> head end, lists)
+      tails = :lists.map(fn [_ | tail] -> tail end, lists)
+      [fun.(heads) | zip_lists(tails, fun)]
+    end
+  end
 
   ## drop
 

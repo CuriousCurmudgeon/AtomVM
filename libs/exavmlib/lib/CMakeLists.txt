@@ -35,6 +35,8 @@ set(ELIXIR_MODULES
     LEDC
     Access
     Enum
+    Enum.EmptyError
+    Enum.OutOfBoundsError
     Enumerable
     Enumerable.List
     Enumerable.Map

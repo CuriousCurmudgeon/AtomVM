@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Map.merge/3`, `Map.intersect/2,3`, `Map.put_new/3`, `Map.put_new_lazy/3`, `Map.get_lazy/3`,
   `Map.update/4`, `Map.update!/3`, `Map.replace_lazy/3`, `Map.pop/2,3`, `Map.pop!/2`, `Map.take/2`,
   `Map.drop/2`, `Map.split/2`, `Map.split_with/2`, `Map.filter/2` and `Map.reject/2` to exavmlib
+- Added `Enum.reduce/2`, `Enum.reduce_while/3`, `Enum.map_reduce/3`, `Enum.scan/2,3`, `Enum.sum/1`,
+  `Enum.sum_by/2`, `Enum.product/1`, `Enum.product_by/2`, `Enum.count/2`, `Enum.empty?/1`,
+  `Enum.max/1,2,3`, `Enum.min/1,2,3`, `Enum.max_by/2,3,4`, `Enum.min_by/2,3,4`, `Enum.min_max/1,2,3`,
+  `Enum.sort/1,2`, `Enum.sort_by/2,3`, `Enum.take/2`, `Enum.drop/2`, `Enum.take_while/2`,
+  `Enum.drop_while/2`, `Enum.split/2`, `Enum.split_while/2`, `Enum.fetch/2`, `Enum.fetch!/2`,
+  `Enum.chunk_every/2,3,4`, `Enum.concat/1,2`, `Enum.reverse/2`, `Enum.intersperse/2`,
+  `Enum.with_index/1,2`, `Enum.zip/1,2`, `Enum.zip_with/2,3`, `Enum.unzip/1`, `Enum.uniq/1`,
+  `Enum.uniq_by/2`, `Enum.dedup/1`, `Enum.dedup_by/2`, `Enum.group_by/2,3`, `Enum.frequencies/1` and
+  `Enum.frequencies_by/2` to exavmlib, along with `Enum.EmptyError` and `Enum.OutOfBoundsError`
 
 ### Fixed
 - Fixed exavmlib `Enumerable` implementation for `Range` ignoring the range step
