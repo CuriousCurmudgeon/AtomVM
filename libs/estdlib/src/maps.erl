@@ -53,6 +53,8 @@
     fold/3,
     foreach/2,
     from_keys/2,
+    intersect/2,
+    intersect_with/3,
     map/2,
     merge/2,
     merge_with/3,
@@ -399,6 +401,45 @@ from_keys(List, _Value) when is_list(List) ->
     erlang:nif_error(undefined).
 
 %%-----------------------------------------------------------------------------
+%% @param   Map1  a map
+%% @param   Map2  a map
+%% @returns a map with the keys present in both `Map1' and `Map2'.
+%% @doc Intersect two maps into a single map.
+%%
+%% Values are taken from `Map2'.
+%%
+%% This function raises a `badmap' error if neither `Map1' nor `Map2' is a map.
+%% @end
+%%-----------------------------------------------------------------------------
+-spec intersect(Map1 :: #{Key => term()}, Map2 :: #{term() => Value}) -> #{Key => Value}.
+intersect(Map1, Map2) ->
+    intersect_with(fun(_Key, _Value1, Value2) -> Value2 end, Map1, Map2).
+
+%%-----------------------------------------------------------------------------
+%% @param   Combiner  a function to combine values present in both maps
+%% @param   Map1  a map
+%% @param   Map2  a map
+%% @returns a map with the keys present in both `Map1' and `Map2'.
+%% @doc Intersect two maps into a single map.
+%%
+%% Values are computed by `Combiner(Key, Value1, Value2)'.
+%%
+%% This function raises a `badmap' error if neither `Map1' nor `Map2' is a map.
+%% @end
+%%-----------------------------------------------------------------------------
+-spec intersect_with(
+    Combiner :: fun((Key, Value1, Value2) -> Value),
+    Map1 :: #{Key => Value1},
+    Map2 :: #{term() => Value2}
+) -> #{Key => Value}.
+intersect_with(Combiner, Map1, Map2) when is_map(Map1) andalso is_map(Map2) ->
+    iterate_intersect_with(Combiner, maps:next(maps:iterator(Map1)), Map2, ?MODULE:new());
+intersect_with(_Combiner, Map1, _Map2) when not is_map(Map1) ->
+    error({badmap, Map1});
+intersect_with(_Combiner, _Map1, Map2) ->
+    error({badmap, Map2}).
+
+%%-----------------------------------------------------------------------------
 %% @param   Fun     the function to apply to every entry in the map
 %% @param   Map     the map to which to apply the map function
 %% @returns the result of applying `Fun' to every entry in `Map'
@@ -579,6 +620,19 @@ iterate_merge_with(Combiner, {Key, Value1, Iterator}, Accum) ->
             });
         #{} ->
             iterate_merge_with(Combiner, maps:next(Iterator), Accum#{Key => Value1})
+    end.
+
+%% @private
+iterate_intersect_with(_Combiner, none, _Map2, Accum) ->
+    Accum;
+iterate_intersect_with(Combiner, {Key, Value1, Iterator}, Map2, Accum) ->
+    case Map2 of
+        #{Key := Value2} ->
+            iterate_intersect_with(Combiner, maps:next(Iterator), Map2, Accum#{
+                Key => Combiner(Key, Value1, Value2)
+            });
+        _ ->
+            iterate_intersect_with(Combiner, maps:next(Iterator), Map2, Accum)
     end.
 
 %% @private

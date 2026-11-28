@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Added `erlang:send/3` and `erlang:get_keys/0,1`
+- Added `maps:intersect/2` and `maps:intersect_with/3`
 - Added `Process.monitor/1`, `Process.demonitor/1,2`, `Process.exit/2`, `Process.send/3`,
   `Process.get/0,1,2`, `Process.get_keys/0,1`, `Process.put/2` and `Process.delete/1` to exavmlib
 

@@ -74,6 +74,8 @@ test() ->
         false ->
             ok
     end,
+    ok = test_intersect(),
+    ok = test_intersect_with(),
     ok = test_remove(),
     ok = test_update(),
     ok = test_comprehension(),
@@ -404,6 +406,25 @@ test_comprehension() ->
 -endif.
 
 id(X) -> X.
+
+test_intersect() ->
+    ?ASSERT_EQUALS(maps:intersect(maps:new(), #{a => 1}), #{}),
+    ?ASSERT_EQUALS(maps:intersect(#{a => 1, b => 2}, #{b => 3, c => 4}), #{b => 3}),
+    ?ASSERT_EQUALS(maps:intersect(#{a => 1, b => 2}, #{c => 3}), #{}),
+    ok = check_bad_map(fun() -> maps:intersect(id(not_a_map), #{}) end),
+    ok = check_bad_map(fun() -> maps:intersect(#{}, id(not_a_map)) end),
+    ok.
+
+test_intersect_with() ->
+    ?ASSERT_EQUALS(
+        maps:intersect_with(
+            fun(K, V1, V2) -> {K, V1, V2} end, #{a => 1, b => 2, c => 3}, #{b => x, c => y, d => z}
+        ),
+        #{b => {b, 2, x}, c => {c, 3, y}}
+    ),
+    ?ASSERT_EQUALS(maps:intersect_with(fun(_K, V1, V2) -> V1 + V2 end, #{a => 1}, #{}), #{}),
+    ok = check_bad_map(fun() -> maps:intersect_with(fun(_K, V, _) -> V end, id(not_a_map), #{}) end),
+    ok.
 
 check_bad_map(F) ->
     try
