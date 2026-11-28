@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Added `erlang:send/3` and `erlang:get_keys/0,1`
 - Added `maps:intersect/2` and `maps:intersect_with/3`
+- Added `erlang:read_timer/1`
 - Added `Process.monitor/1`, `Process.demonitor/1,2`, `Process.exit/2`, `Process.send/3`,
   `Process.get/0,1,2`, `Process.get_keys/0,1`, `Process.put/2` and `Process.delete/1` to exavmlib
 - Added `Map.new/0,2`, `Map.from_keys/2`, `Map.keys/1`, `Map.values/1`, `Map.to_list/1`,
@@ -39,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Fixed exavmlib `Enumerable` implementation for `Range` ignoring the range step
+- Fixed `erlang:cancel_timer/1` not canceling timers started with `erlang:send_after/3`
 
 ## [0.7.0-beta.0] - 2026-09-28
 

@@ -30,6 +30,7 @@
     apply/3,
     start_timer/3, start_timer/4,
     cancel_timer/1,
+    read_timer/1,
     send_after/3,
     process_info/1,
     process_info/2,
@@ -338,8 +339,8 @@ start_timer(Time, Dest, Msg, _Options) ->
     timer_manager:start_timer(Time, Dest, Msg).
 
 %%-----------------------------------------------------------------------------
-%% @param   TimerRef a timer reference returned from {@link start_timer/3} or
-%%          {@link start_timer/4}.
+%% @param   TimerRef a timer reference returned from {@link start_timer/3},
+%%          {@link start_timer/4} or {@link send_after/3}.
 %% @returns the time in milliseconds left until the timer would have expired,
 %%          or `false' if the timer was not found (e.g., it had already expired
 %%          or been cancelled).
@@ -356,6 +357,19 @@ start_timer(Time, Dest, Msg, _Options) ->
 -spec cancel_timer(TimerRef :: reference()) -> false | non_neg_integer().
 cancel_timer(TimerRef) ->
     timer_manager:cancel_timer(TimerRef).
+
+%%-----------------------------------------------------------------------------
+%% @param   TimerRef a timer reference returned from {@link start_timer/3},
+%%          {@link start_timer/4} or {@link send_after/3}.
+%% @returns the time in milliseconds left until the timer expires, or `false'
+%%          if the timer was not found (e.g., it had already expired or been
+%%          cancelled).
+%% @doc     Read the time left of a timer.
+%% @end
+%%-----------------------------------------------------------------------------
+-spec read_timer(TimerRef :: reference()) -> false | non_neg_integer().
+read_timer(TimerRef) ->
+    timer_manager:read_timer(TimerRef).
 
 %%-----------------------------------------------------------------------------
 %% @param   Time time in milliseconds after which to send the message.
