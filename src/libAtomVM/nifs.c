@@ -3238,6 +3238,27 @@ static term nif_erlang_process_flag(Context *ctx, int argc, term argv[])
                 }
                 return prev;
             }
+            case MAX_HEAP_SIZE_ATOM: {
+                // Words, as with spawn_opt; 0 removes the limit. The map form
+                // of OTP is accepted for its size only. Returns the previous
+                // limit as an integer (0 for none).
+                term size = value;
+                if (term_is_map(value)) {
+                    int pos = term_find_map_pos(value, globalcontext_make_atom(ctx->global, ATOM_STR("\x4", "size")), ctx->global);
+                    if (pos < 0) {
+                        RAISE_ERROR(BADARG_ATOM);
+                    }
+                    size = term_get_map_value(value, pos);
+                }
+                if (UNLIKELY(!term_is_integer(size) || term_to_int(size) < 0)) {
+                    RAISE_ERROR(BADARG_ATOM);
+                }
+                term prev = term_from_int(ctx->has_max_heap_size ? ctx->max_heap_size : 0);
+                avm_int_t words = term_to_int(size);
+                ctx->has_max_heap_size = words > 0;
+                ctx->max_heap_size = words;
+                return prev;
+            }
         }
 
         // TODO: check erlang:process_flag/3 implementation
