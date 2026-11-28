@@ -34,6 +34,8 @@ defmodule Tests do
     :ok = test_process()
     :ok = test_map()
     :ok = test_string()
+    :ok = test_integer()
+    :ok = test_keyword()
     :ok = test_exception()
     :ok = test_map_field()
     :ok = test_chars_protocol()
@@ -771,6 +773,52 @@ defmodule Tests do
     :elixir = string_mod.to_existing_atom("elixir")
     [104, 233, 108, 108, 111] = String.to_charlist("héllo")
     [] = String.to_charlist("")
+
+    :ok
+  end
+
+  defp test_integer() do
+    {34, ""} = Integer.parse("34")
+    {34, ".5"} = Integer.parse("34.5")
+    {-12, " apples"} = Integer.parse("-12 apples")
+    {12, ""} = Integer.parse("+12")
+    {-255, " rest"} = Integer.parse("-ff rest", 16)
+    {255, "g"} = Integer.parse("FFg", 16)
+    {1, "2"} = Integer.parse("12", 2)
+    :error = Integer.parse("three")
+    :error = Integer.parse("")
+    :error = Integer.parse("-")
+    :error = Integer.parse("+x")
+    %ArgumentError{} = catch_error(fn -> Integer.parse("12", 37) end)
+
+    [1, 2, 3] = Integer.digits(123)
+    [0] = Integer.digits(0)
+    [-1, -2, -3] = Integer.digits(-123)
+    [1, 0, 1, 0] = Integer.digits(10, 2)
+    [1, 15] = Integer.digits(31, 16)
+    123 = Integer.undigits([1, 2, 3])
+    20 = Integer.undigits([1, 4], 16)
+    0 = Integer.undigits([])
+    %ArgumentError{} = catch_error(fn -> Integer.undigits([1, 10]) end)
+
+    :ok
+  end
+
+  defp test_keyword() do
+    [] = Keyword.new()
+    [a: 2, b: 3] = Keyword.new([{:b, 1}, {:a, 2}, {:b, 3}])
+    [a: :a, b: :b] = Keyword.new([:a, :b], fn x -> {x, x} end)
+    [a: 1, b: 2] = Keyword.new(%{a: 1, b: 2}) |> Enum.sort()
+    [:a, :b, :a] = Keyword.keys(a: 1, b: 2, a: 3)
+    [] = Keyword.keys([])
+    [1, 2, 3] = Keyword.values(a: 1, b: 2, a: 3)
+    [a: 1] = Keyword.to_list(a: 1)
+    [b: 2] = Keyword.drop([a: 1, b: 2, a: 3], [:a])
+    [a: 1, b: 2] = Keyword.drop([a: 1, b: 2], [:c])
+    [a: 2, b: 2] = Keyword.update([a: 1, b: 2, a: 3], :a, 13, fn v -> v * 2 end)
+    [a: 1, b: 11] = Keyword.update([a: 1], :b, 11, fn v -> v * 2 end)
+    [a: 2] = Keyword.update!([a: 1], :a, fn v -> v * 2 end)
+    %KeyError{key: :b, term: [a: 1]} = catch_error(fn -> Keyword.update!([a: 1], :b, & &1) end)
 
     :ok
   end

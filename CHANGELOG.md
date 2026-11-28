@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `String.split_at/2`, `String.replace/3,4`, `String.slice/2,3`, `String.at/2`, `String.first/1`,
   `String.last/1`, `String.reverse/1`, `String.duplicate/2`, `String.to_integer/1,2`,
   `String.to_float/1`, `String.to_atom/1`, `String.to_existing_atom/1` and `String.to_charlist/1`
+- Added `Integer.parse/1,2`, `Integer.digits/1,2`, `Integer.undigits/1,2`, `Keyword.new/0,1,2`,
+  `Keyword.keys/1`, `Keyword.values/1`, `Keyword.to_list/1`, `Keyword.drop/2`, `Keyword.update/4` and
+  `Keyword.update!/3` to exavmlib
 
 ### Fixed
 - Fixed exavmlib `Enumerable` implementation for `Range` ignoring the range step

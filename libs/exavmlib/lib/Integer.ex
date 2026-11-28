@@ -65,6 +65,112 @@ defmodule Integer do
     :erlang.integer_to_binary(integer, base)
   end
 
+  @doc """
+  Returns the ordered digits for the given `integer`, in the given `base`.
+
+  ## Examples
+
+      iex> Integer.digits(123)
+      [1, 2, 3]
+      iex> Integer.digits(-170, 2)
+      [-1, 0, -1, 0, -1, 0, -1, 0]
+
+  """
+  @spec digits(integer, pos_integer) :: [integer, ...]
+  def digits(integer, base \\ 10)
+      when is_integer(integer) and is_integer(base) and base >= 2 do
+    case integer do
+      0 -> [0]
+      _integer -> digits(integer, base, [])
+    end
+  end
+
+  defp digits(0, _base, acc), do: acc
+
+  defp digits(integer, base, acc),
+    do: digits(div(integer, base), base, [rem(integer, base) | acc])
+
+  @doc """
+  Returns the integer represented by the ordered `digits`, in the given
+  `base`.
+
+  ## Examples
+
+      iex> Integer.undigits([1, 2, 3])
+      123
+      iex> Integer.undigits([1, 4], 16)
+      20
+
+  """
+  @spec undigits([integer], pos_integer) :: integer
+  def undigits(digits, base \\ 10) when is_list(digits) and is_integer(base) and base >= 2 do
+    undigits(digits, base, 0)
+  end
+
+  defp undigits([], _base, acc), do: acc
+
+  defp undigits([digit | _], base, _)
+       when is_integer(digit) and (digit >= base or digit <= -base),
+       do: raise(ArgumentError, "invalid digit #{digit} in base #{base}")
+
+  defp undigits([digit | tail], base, acc) when is_integer(digit),
+    do: undigits(tail, base, acc * base + digit)
+
+  @doc """
+  Parses a text representation of an integer in the given `base`.
+
+  Returns `{integer, remainder_of_binary}` on success, `:error` otherwise.
+
+  ## Examples
+
+      iex> Integer.parse("34")
+      {34, ""}
+      iex> Integer.parse("34.5")
+      {34, ".5"}
+      iex> Integer.parse("-ff rest", 16)
+      {-255, " rest"}
+      iex> Integer.parse("three")
+      :error
+
+  """
+  @spec parse(binary, 2..36) :: {integer, binary} | :error
+  def parse(binary, base \\ 10)
+
+  def parse(_binary, base) when not (is_integer(base) and base >= 2 and base <= 36) do
+    raise ArgumentError, "invalid base #{inspect(base)}"
+  end
+
+  def parse(binary, base) when is_binary(binary) do
+    case count_digits(binary, base) do
+      0 ->
+        :error
+
+      count ->
+        {digits, rest} = :erlang.split_binary(binary, count)
+        {:erlang.binary_to_integer(digits, base), rest}
+    end
+  end
+
+  defp count_digits(<<sign, rest::binary>>, base) when sign == ?+ or sign == ?- do
+    case count_digits(rest, base, 0) do
+      0 -> 0
+      count -> count + 1
+    end
+  end
+
+  defp count_digits(binary, base), do: count_digits(binary, base, 0)
+
+  defp count_digits(<<char, rest::binary>>, base, count) do
+    if digit_value(char) < base, do: count_digits(rest, base, count + 1), else: count
+  end
+
+  defp count_digits(<<>>, _base, count), do: count
+
+  defp digit_value(char) when char in ?0..?9, do: char - ?0
+  defp digit_value(char) when char in ?A..?Z, do: char - ?A + 10
+  defp digit_value(char) when char in ?a..?z, do: char - ?a + 10
+  defp digit_value(_char), do: 36
+
   @doc since: "1.12.0"
   @spec extended_gcd(integer, integer) :: {non_neg_integer, integer, integer}
   def extended_gcd(0, 0), do: {0, 0, 0}
