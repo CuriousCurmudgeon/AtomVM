@@ -1131,6 +1131,8 @@ Module *module_new_from_iff_binary(GlobalContext *global, const void *iff_binary
         return NULL;
     }
 
+    // Set before building the table: module_destroy() reads its size.
+    mod->import_table = beam_file + offsets[IMPT];
     if (UNLIKELY(module_build_imported_functions_table(mod, beam_file + offsets[IMPT], global) != MODULE_LOAD_OK)) {
         fprintf(stderr, "Error: Failed to build imported functions table: %s:%i.\n", __FILE__, __LINE__);
         module_destroy(mod);
@@ -1315,6 +1317,28 @@ COLD_FUNC void module_destroy(Module *module)
 #endif
 
     free(module->labels);
+    if (module->imported_funcs && module->import_table) {
+        // Entries for functions of other modules (resolved or not) are
+        // allocated per import; BIFs and NIFs are static.
+        uint32_t functions_count = READ_32_UNALIGNED((const uint8_t *) module->import_table + 8);
+        for (uint32_t i = 0; i < functions_count; i++) {
+            const struct ExportedFunction *func = module->imported_funcs[i];
+            if (func == NULL) {
+                continue;
+            }
+            switch (func->type) {
+                case UnresolvedFunctionCall:
+                case ModuleFunction:
+#ifndef AVM_NO_JIT
+                case ModuleNativeFunction:
+#endif
+                    free((void *) func);
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
     free(module->imported_funcs);
     free(module->literals_table);
     free(module->local_atoms_to_global_table);
