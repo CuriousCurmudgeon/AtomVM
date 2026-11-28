@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `maps:intersect/2` and `maps:intersect_with/3`
 - Added `Process.monitor/1`, `Process.demonitor/1,2`, `Process.exit/2`, `Process.send/3`,
   `Process.get/0,1,2`, `Process.get_keys/0,1`, `Process.put/2` and `Process.delete/1` to exavmlib
+- Added `Map.new/0,2`, `Map.from_keys/2`, `Map.keys/1`, `Map.values/1`, `Map.to_list/1`,
+  `Map.merge/3`, `Map.intersect/2,3`, `Map.put_new/3`, `Map.put_new_lazy/3`, `Map.get_lazy/3`,
+  `Map.update/4`, `Map.update!/3`, `Map.replace_lazy/3`, `Map.pop/2,3`, `Map.pop!/2`, `Map.take/2`,
+  `Map.drop/2`, `Map.split/2`, `Map.split_with/2`, `Map.filter/2` and `Map.reject/2` to exavmlib
 
 ## [0.7.0-beta.0] - 2026-09-28
 

@@ -32,6 +32,7 @@ defmodule Tests do
     :ok = test_funs()
     :ok = test_enum()
     :ok = test_process()
+    :ok = test_map()
     :ok = test_exception()
     :ok = test_map_field()
     :ok = test_chars_protocol()
@@ -271,6 +272,77 @@ defmodule Tests do
   end
 
   def wait_for_stop(), do: receive(do: (:stop -> :ok))
+
+  defp test_map() do
+    # Functions the compiler inlines into :maps calls are also called through a
+    # runtime module, to exercise their exavmlib definitions.
+    map_mod = as_term(Map)
+    m = %{a: 1, b: 2, c: 3}
+
+    %{} = Map.new()
+    %{a: 1} = Map.new(a: 1)
+    %{1 => 1, 2 => 2} = Map.new(MapSet.new([1, 2]), fn x -> {x, x} end)
+    %{1 => 2, 2 => 4} = Map.new(1..2, fn x -> {x, x * 2} end)
+    %{a: :a, b: :b} = Map.new([:a, :b], fn x -> {x, x} end)
+    %{a: 0, b: 0} = Map.from_keys([:a, :b], 0)
+    %{a: 0, b: 0} = map_mod.from_keys([:a, :b], 0)
+
+    [:a, :b, :c] = :lists.sort(Map.keys(m))
+    [:a, :b, :c] = :lists.sort(map_mod.keys(m))
+    [1, 2, 3] = :lists.sort(Map.values(m))
+    [1, 2, 3] = :lists.sort(map_mod.values(m))
+    [a: 1, b: 2, c: 3] = :lists.sort(Map.to_list(m))
+    [a: 1, b: 2, c: 3] = :lists.sort(map_mod.to_list(m))
+
+    %{a: 1, b: 3, d: 4} = Map.merge(%{a: 1, b: 2}, %{b: 3, d: 4})
+    %{a: 1, b: 3} = map_mod.merge(%{a: 1, b: 2}, %{b: 3})
+    %{a: 4, b: 2, d: 4} = Map.merge(%{a: 1, b: 2}, %{a: 3, d: 4}, fn :a, v1, v2 -> v1 + v2 end)
+    %{b: 20} = Map.intersect(%{a: 1, b: 2}, %{b: 20, c: 30})
+    %{b: 20} = map_mod.intersect(%{a: 1, b: 2}, %{b: 20, c: 30})
+    %{b: {2, 20}} = Map.intersect(%{a: 1, b: 2}, %{b: 20, c: 30}, fn :b, v1, v2 -> {v1, v2} end)
+
+    %{a: 1, b: 2} = Map.put_new(%{a: 1}, :b, 2)
+    %{a: 1} = Map.put_new(%{a: 1}, :a, 2)
+    %{a: 1, b: 2} = Map.put_new_lazy(%{a: 1}, :b, fn -> 2 end)
+    %{a: 1} = Map.put_new_lazy(%{a: 1}, :a, fn -> raise "not called" end)
+    1 = Map.get_lazy(%{a: 1}, :a, fn -> raise "not called" end)
+    2 = Map.get_lazy(%{a: 1}, :b, fn -> 2 end)
+
+    %{a: 2} = Map.update(%{a: 1}, :a, 13, fn v -> v * 2 end)
+    %{a: 1, b: 11} = Map.update(%{a: 1}, :b, 11, fn v -> v * 2 end)
+    %{a: 2} = Map.update!(%{a: 1}, :a, fn v -> v * 2 end)
+    %KeyError{key: :b, term: %{a: 1}} = catch_error(fn -> Map.update!(%{a: 1}, :b, & &1) end)
+    %{a: 2} = Map.replace_lazy(%{a: 1}, :a, fn v -> v * 2 end)
+    %{a: 1} = Map.replace_lazy(%{a: 1}, :b, fn v -> v * 2 end)
+
+    {1, %{b: 2}} = Map.pop(%{a: 1, b: 2}, :a)
+    {nil, %{a: 1}} = Map.pop(%{a: 1}, :b)
+    {3, %{a: 1}} = Map.pop(%{a: 1}, :b, 3)
+    {1, %{}} = Map.pop!(%{a: 1}, :a)
+    %KeyError{key: :b} = catch_error(fn -> Map.pop!(%{a: 1}, :b) end)
+
+    %{a: 1, c: 3} = Map.take(m, [:a, :c, :e])
+    %{b: 2} = Map.drop(m, [:a, :c, :e])
+    {%{a: 1, c: 3}, %{b: 2}} = Map.split(m, [:a, :c, :e])
+    {%{b: 2}, %{a: 1, c: 3}} = Map.split_with(m, fn {_k, v} -> rem(v, 2) == 0 end)
+    %{b: 2, c: 3} = Map.filter(m, fn {_k, v} -> v > 1 end)
+    %{a: 1} = Map.reject(m, fn {_k, v} -> v > 1 end)
+    %{a: 1} = Map.filter(m, fn {k, _v} -> if k == :a, do: :truthy end)
+
+    %BadMapError{term: :not_a_map} = catch_error(fn -> Map.take(as_term(:not_a_map), [:a]) end)
+    %BadMapError{term: :not_a_map} = catch_error(fn -> Map.pop(as_term(:not_a_map), :a) end)
+
+    :ok
+  end
+
+  defp catch_error(fun) do
+    try do
+      fun.()
+      :no_error
+    rescue
+      e -> e
+    end
+  end
 
   defp test_exception() do
     ex1 =
